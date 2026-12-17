@@ -17,7 +17,7 @@ const STAGES: Stage[] = ["fetching", "reading", "saving"];
 const STAGE_TEXT: Record<Stage, string> = { fetching: "Getting the map…", reading: "Reading holes and greens…", saving: "Saving…" };
 
 function failText(e: unknown, what: string): string {
-  if (!(e instanceof FetchError)) return `${what} failed: ${String(e)}`;
+  if (!(e instanceof FetchError)) return `${what} didn't work. Try again in a minute.`;
   if (e.kind === "offline") return `No internet. ${what} needs signal; try again when you have it.`;
   if (e.kind === "busy" || e.kind === "timeout") return "The map server is busy. Try again in a minute.";
   return "The map server sent something unexpected. Try again later.";
@@ -72,6 +72,7 @@ export default function Search() {
         const pos =
           (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 })) ??
           (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), timeout(FIX_TIMEOUT_MS)]));
+        if (latest.current > 0) return; // a place search started while the fix was coming
         const n = ++latest.current;
         await searchAt(n, [pos.coords.longitude, pos.coords.latitude]);
       } catch {
@@ -118,8 +119,8 @@ export default function Search() {
       stage("saving");
       try {
         const id = await saveCourse(db, hit, geo);
-        // the key stays set: the row turns to "Saved" when the saved list re-queries
         router.push({ pathname: "/course/[id]", params: { id } });
+        setSaving(({ [key]: _, ...rest }) => rest); // the Course screen covers the row; it shows Saved by then
       } catch {
         fail("Couldn't save to the phone. Check there's free storage, then try again.");
       }

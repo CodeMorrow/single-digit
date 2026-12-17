@@ -226,6 +226,16 @@ describe('parseCourse, made up', () => {
     expect(geo.holes.slice(0, 9).map((h) => h.ref)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
   });
 
+  test("a gap in one nine doesn't jump to the other nine", () => {
+    // two nines 1 km apart; the first has no hole 5
+    const els: OsmElement[] = [{ type: 'way', id: 1, tags: { leisure: 'golf_course' }, geometry: box(-100, 0, 1100, 4000) }];
+    let id = 100;
+    for (let k = 1; k <= 9; k++) for (const col of [0, 1000]) if (!(col === 0 && k === 5)) els.push(hole(id++, String(k), col, 400 * k, 400 * k + 300));
+    const geo = parseCourse(json(els), [way(1)]);
+    const label = (i: number) => `${Math.round((geo.holes[i].line[0][0] - O[0]) * M_LON) === 0 ? 'A' : 'B'}${geo.holes[i].ref}`;
+    expect(geo.holes.map((_, i) => label(i)).join(' ')).toBe('A1 A2 A3 A4 B1 B2 B3 B4 B5 B6 B7 B8 B9 A6 A7 A8 A9');
+  });
+
   test('holes without a ref go last; a 1-point hole line is ignored', () => {
     const els: OsmElement[] = [
       { type: 'way', id: 1, tags: { leisure: 'golf_course' }, geometry: box(0, 0, 1000, 1000) },

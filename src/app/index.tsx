@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { Link } from "expo-router";
+import { useCallback, useState } from "react";
+import { Alert, AppState, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { Link, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { usePlayingRound, useSavedCourses } from "@/data/hooks";
@@ -45,8 +45,15 @@ export default function Play() {
 
 function ResumeCard({ round }: { round: PlayingRound }) {
   const db = useSQLiteContext();
-  // read once when the card appears; Play is opened again often enough for a 12 h limit
-  const [now] = useState(Date.now);
+  // Play stays mounted under other screens, so the 12 h check is redone on focus and on return from the background
+  const [now, setNow] = useState(Date.now);
+  useFocusEffect(
+    useCallback(() => {
+      setNow(Date.now());
+      const app = AppState.addEventListener("change", (s) => s === "active" && setNow(Date.now()));
+      return () => app.remove();
+    }, []),
+  );
   const open = (
     <Link href={{ pathname: "/round/[id]", params: { id: round.id } }} asChild>
       <Pressable style={styles.resume} accessibilityRole="button">

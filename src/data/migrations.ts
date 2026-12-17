@@ -1,0 +1,57 @@
+// Numbered migrations, forward only. migrations[0] is version 1. Never edit one that has shipped; add a new one.
+// Golfer tables carry UUID id, created_at/updated_at (UTC ISO) and deleted_at (soft delete).
+// Cache tables (course, course_geo) are refetchable and wiped with a hard DELETE, so they keep only saved_at.
+export const migrations: string[][] = [
+  [
+    `CREATE TABLE course_ref (
+      id TEXT PRIMARY KEY NOT NULL,
+      osm_type TEXT NOT NULL CHECK (osm_type IN ('way', 'relation')),
+      osm_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      lat REAL NOT NULL,
+      lon REAL NOT NULL,
+      starred INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )`,
+    `CREATE UNIQUE INDEX course_ref_osm ON course_ref (osm_type, osm_id) WHERE deleted_at IS NULL`,
+    `CREATE TABLE course (
+      course_ref_id TEXT PRIMARY KEY NOT NULL REFERENCES course_ref (id),
+      tags TEXT NOT NULL,
+      outline TEXT,
+      bbox TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      saved_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE course_geo (
+      course_ref_id TEXT PRIMARY KEY NOT NULL REFERENCES course_ref (id),
+      features TEXT NOT NULL,
+      saved_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE round (
+      id TEXT PRIMARY KEY NOT NULL,
+      course_ref_id TEXT NOT NULL REFERENCES course_ref (id),
+      status TEXT NOT NULL CHECK (status IN ('playing', 'done')),
+      started_at TEXT NOT NULL,
+      ended_at TEXT,
+      current_hole INTEGER NOT NULL DEFAULT 1,
+      pins TEXT NOT NULL DEFAULT '{}',
+      tee_set_name TEXT,
+      rating REAL,
+      slope INTEGER,
+      pars TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )`,
+    // One playing round at a time: a double tap or a crash during Tee off can't make two.
+    `CREATE UNIQUE INDEX round_one_playing ON round (status) WHERE status = 'playing' AND deleted_at IS NULL`,
+    `CREATE INDEX round_course ON round (course_ref_id)`,
+    `CREATE TABLE setting (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+  ],
+];

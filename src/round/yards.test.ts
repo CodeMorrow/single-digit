@@ -1,0 +1,78 @@
+import type { LonLat, Polygon } from '../geo/geo';
+import { roundYards, type Fix } from './yards';
+
+// Made-up course near Omaha, in metres east/north of an origin.
+const O: LonLat = [-96.0, 41.25];
+const M_LAT = (Math.PI / 180) * 6371008.8;
+const M_LON = M_LAT * Math.cos((O[1] * Math.PI) / 180);
+const at = (east: number, north: number): LonLat => [O[0] + east / M_LON, O[1] + north / M_LAT];
+const rect = (cx: number, cy: number, w: number, h: number): Polygon => [
+  [at(cx - w / 2, cy - h / 2), at(cx + w / 2, cy - h / 2), at(cx + w / 2, cy + h / 2), at(cx - w / 2, cy + h / 2), at(cx - w / 2, cy - h / 2)],
+];
+const yd = (m: number) => Math.round(m / 0.9144);
+
+const outline = [rect(0, 0, 400, 800)]; // the course: x ±200, y ±400
+const green = rect(0, 0, 20, 30); // y -15..15
+const NOW = 1_800_000_000_000;
+const fix = (east: number, north: number, accuracyM: number | null = 5, ageMs = 1000): Fix => ({ at: at(east, north), accuracyM, time: NOW - ageMs });
+const base = { now: NOW, precise: true, outline, green, pin: 'center' as const };
+
+test('no fix yet', () => {
+  expect(roundYards({ ...base, fix: null })).toEqual({ kind: 'noFix' });
+});
+
+test('a good fix 100 m short: whole yards, center to pin', () => {
+  expect(roundYards({ ...base, fix: fix(0, -100) })).toEqual({
+    kind: 'yards', front: yd(85), center: yd(100), back: yd(115), toPin: yd(100), onGreen: false, stale: false,
+  });
+});
+
+test('the picked pin sets the big number', () => {
+  expect(roundYards({ ...base, pin: 'front', fix: fix(0, -100) })).toMatchObject({ toPin: yd(85) });
+  expect(roundYards({ ...base, pin: 'back', fix: fix(0, -100) })).toMatchObject({ toPin: yd(115) });
+});
+
+test('on the green: center only, whatever pin was picked', () => {
+  const r = roundYards({ ...base, pin: 'back', fix: fix(2, 5) });
+  expect(r).toMatchObject({ kind: 'yards', onGreen: true, front: undefined, back: undefined });
+  if (r.kind === 'yards') expect(r.toPin).toBe(r.center);
+});
+
+describe('weak GPS', () => {
+  test('12 m is still good, 13 m is weak with ± in yards', () => {
+    expect(roundYards({ ...base, fix: fix(0, -100, 12) })).not.toHaveProperty('weak');
+    expect(roundYards({ ...base, fix: fix(0, -100, 13) })).toMatchObject({ weak: { plusMinusYd: yd(13) } });
+  });
+  test('unknown or invalid accuracy is weak, with no ± number', () => {
+    expect(roundYards({ ...base, fix: fix(0, -100, null) })).toMatchObject({ weak: { plusMinusYd: undefined } });
+    expect(roundYards({ ...base, fix: fix(0, -100, -1) })).toMatchObject({ weak: { plusMinusYd: undefined } });
+  });
+  test('Precise Location off is weak even with a small accuracy number', () => {
+    expect(roundYards({ ...base, precise: false, fix: fix(0, -100, 5) })).toMatchObject({ weak: { plusMinusYd: yd(5) } });
+  });
+  test('weak still shows the yards', () => {
+    expect(roundYards({ ...base, fix: fix(0, -100, 30) })).toMatchObject({ kind: 'yards', center: yd(100) });
+  });
+});
+
+test('stale: older than 10 s', () => {
+  expect(roundYards({ ...base, fix: fix(0, -100, 5, 10_000) })).toMatchObject({ stale: false });
+  expect(roundYards({ ...base, fix: fix(0, -100, 5, 10_001) })).toMatchObject({ stale: true });
+});
+
+describe('away from the course', () => {
+  test('more than a mile outside the outline: miles, no yards', () => {
+    // 10,000 m north of the origin = 9,600 m past the outline's top edge ≈ 5.97 mi
+    expect(roundYards({ ...base, fix: fix(0, 10_000) })).toEqual({ kind: 'away', miles: 6 });
+  });
+  test('just outside (the parking lot) still gets yards', () => {
+    expect(roundYards({ ...base, fix: fix(0, -1000) })).toMatchObject({ kind: 'yards' });
+  });
+  test('away wins over not mapped', () => {
+    expect(roundYards({ ...base, green: undefined, fix: fix(0, 10_000) })).toMatchObject({ kind: 'away' });
+  });
+});
+
+test('hole not mapped', () => {
+  expect(roundYards({ ...base, green: undefined, fix: fix(0, -100) })).toEqual({ kind: 'notMapped' });
+});

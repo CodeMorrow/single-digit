@@ -1,4 +1,5 @@
 import type { Pin } from "../round/yards";
+import { fixLogFile } from "../round/fixLog";
 import { type Db, emitChange, newId, now } from "./db";
 
 export type Round = {
@@ -74,8 +75,12 @@ export function getRound(db: Db, id: string): Promise<Round | null> {
   return db.getFirstAsync<Round>("SELECT * FROM round WHERE id = ? AND deleted_at IS NULL", id);
 }
 
+// Also deletes the round's fix log: it's a GPS track of the walk and sits in backed-up Documents (owner, 2026-12-17).
+// The row goes first; if the file can't be deleted this throws, so the caller can say the log is still there.
 export async function deleteRound(db: Db, id: string): Promise<void> {
   const t = now();
   await db.runAsync("UPDATE round SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL", t, t, id);
   emitChange("round");
+  const log = fixLogFile(id);
+  if (log.exists) log.delete();
 }

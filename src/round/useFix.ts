@@ -64,8 +64,9 @@ export function useFix(): FixState {
             })),
           onError,
         );
-        // the app may have gone to the background (or the screen closed) while this was starting
-        if (alive && AppState.currentState === "active") sub = s;
+        // the app may have gone to the background (or the screen closed) while this was starting. Not "=== active":
+        // the first permission dialog leaves the app "inactive" here, and its "active" event came while starting was set
+        if (alive && AppState.currentState !== "background") sub = s;
         else s.remove();
       } catch (e) {
         onError(e instanceof Error ? e.message : String(e));

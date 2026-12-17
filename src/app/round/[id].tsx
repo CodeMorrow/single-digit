@@ -27,8 +27,9 @@ export default function Round() {
   const log = useMemo(() => fixLog(id), [id]);
 
   const holes = course?.features.holes ?? [];
-  const holeNo = round?.current_hole ?? 1;
-  const hole = holes.find((h) => h.index === holeNo);
+  // falls back to the first hole if the stored one isn't in the list (e.g. the course was saved again)
+  const hole = holes.find((h) => h.index === round?.current_hole) ?? holes[0];
+  const holeNo = hole?.index ?? round?.current_hole ?? 1;
   const green = course?.features.greens.find((g) => g.id === hole?.greenId)?.poly;
   const pins: Record<string, Pin> = round ? JSON.parse(round.pins) : {};
   const pin = pins[holeNo] ?? "center";
@@ -47,7 +48,7 @@ export default function Round() {
   const logged = useRef<Fix | null>(null);
   useEffect(() => {
     const f = gps.fix;
-    if (!f || !yards || f === logged.current) return;
+    if (!f || !yards || round?.status !== "playing" || f === logged.current) return;
     logged.current = f;
     const line = {
       kind: "fix",
@@ -64,17 +65,23 @@ export default function Round() {
       () => setLogError(undefined),
       (e: Error) => setLogError(e.message),
     );
-  }, [gps.fix, gps.precise, holeNo, pin, yards, log]);
+  }, [gps.fix, gps.precise, holeNo, pin, yards, log, round?.status]);
 
   if (roundError || courseError)
     return <Message text={`This round couldn't be read: ${(roundError ?? courseError)!.message}`} />;
   if (round === undefined) return null;
   if (round === null || round.status !== "playing") return <Message text="This round isn't open any more." back />;
   if (course === undefined) return null;
-  if (course === null) return <Message text="This course isn't on the phone any more." back />;
+  if (course === null)
+    return (
+      <Message
+        text="This course isn't on the phone any more, so this round has no yards. End it, or save the course again from Search."
+        back
+        onEnd={() => endRound(db, round.id).then(() => router.dismissTo("/"), saveFailedAlert)}
+      />
+    );
 
-  const saveFailed = (e: Error) => Alert.alert("That couldn't be saved", e.message);
-  const goTo = (n: number) => setHole(db, round.id, n).catch(saveFailed);
+  const goTo = (n: number) => setHole(db, round.id, n).catch(saveFailedAlert);
   const pickHole = () =>
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -92,7 +99,7 @@ export default function Round() {
       },
       (i) => {
         if (i === 0) router.dismissTo("/");
-        if (i === 1) endRound(db, round.id).then(() => router.dismissTo("/"), saveFailed);
+        if (i === 1) endRound(db, round.id).then(() => router.dismissTo("/"), saveFailedAlert);
       },
     );
   const addLaser = () =>
@@ -177,10 +184,10 @@ export default function Round() {
       </View>
 
       {note ? (
-        <View style={styles.note}>
+        <View style={styles.note} accessibilityRole="alert">
           <Text style={styles.noteText}>{note}</Text>
           {gps.allowed === false || (!gps.precise && gps.allowed) ? (
-            <Pressable onPress={() => Linking.openSettings()} accessibilityRole="link">
+            <Pressable onPress={() => Linking.openSettings()} style={styles.textButton} accessibilityRole="link">
               <Text style={styles.link}>Open Settings</Text>
             </Pressable>
           ) : null}
@@ -203,7 +210,7 @@ export default function Round() {
                   <Pressable
                     key={p}
                     style={[styles.col, selected && styles.colSelected]}
-                    onPress={() => setPin(db, round.id, holeNo, p).catch(saveFailed)}
+                    onPress={() => setPin(db, round.id, holeNo, p).catch(saveFailedAlert)}
                     disabled={yards.onGreen}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: selected }}
@@ -270,12 +277,19 @@ function Arrow({
   );
 }
 
-function Message({ text, back }: { text: string; back?: boolean }) {
+const saveFailedAlert = (e: Error) => Alert.alert("That couldn't be saved", e.message);
+
+function Message({ text, back, onEnd }: { text: string; back?: boolean; onEnd?: () => void }) {
   return (
     <SafeAreaView style={[styles.screen, styles.pad]}>
       <Text style={styles.body15}>{text}</Text>
+      {onEnd ? (
+        <Pressable onPress={onEnd} style={styles.primary} accessibilityRole="button">
+          <Text style={styles.primaryText}>End round</Text>
+        </Pressable>
+      ) : null}
       {back ? (
-        <Pressable onPress={() => router.dismissTo("/")} accessibilityRole="link">
+        <Pressable onPress={() => router.dismissTo("/")} style={styles.textButton} accessibilityRole="link">
           <Text style={styles.link}>Back to Play</Text>
         </Pressable>
       ) : null}
@@ -306,6 +320,9 @@ const styles = StyleSheet.create({
   },
   noteText: { fontSize: 15, color: color.ink },
   link: { fontSize: 15, fontWeight: "600", color: color.green },
+  textButton: { minHeight: 44, justifyContent: "center" },
+  primary: { minHeight: 56, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
+  primaryText: { fontSize: 17, fontWeight: "700", color: "#FFFFFF" },
   body: { flex: 1, justifyContent: "center", paddingHorizontal: 20, gap: 12 },
   body15: { fontSize: 15, color: color.ink },
   block: { flexDirection: "row", gap: 8 },

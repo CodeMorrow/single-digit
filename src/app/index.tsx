@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Link } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
@@ -67,7 +67,7 @@ function ResumeCard({ round }: { round: PlayingRound }) {
       <Text style={styles.muted}>
         Your round at {round.course_name} started {started} and is still open.
       </Text>
-      <Pressable style={styles.primary} onPress={() => endRound(db, round.id)} accessibilityRole="button">
+      <Pressable style={styles.primary} onPress={() => endRound(db, round.id).catch((e: Error) => Alert.alert("The round couldn't be ended", e.message))} accessibilityRole="button">
         <Text style={styles.resumeText}>End round</Text>
       </Pressable>
       {open}

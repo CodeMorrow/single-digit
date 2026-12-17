@@ -15,7 +15,7 @@ export default function Course() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useSQLiteContext();
   const { data: course, error } = useCourse(id);
-  const { data: playing } = usePlayingRound();
+  const { data: playing, error: playingError } = usePlayingRound();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   if (error) return <Text style={[styles.body, styles.pad]}>This course couldn&apos;t be read: {error.message}</Text>;
@@ -89,6 +89,7 @@ export default function Course() {
       </ScrollView>
       <SafeAreaView edges={["bottom"]} style={styles.footer}>
         {failed ? <Text style={styles.muted}>{failed}</Text> : null}
+        {playingError ? <Text style={styles.muted}>Open rounds couldn&apos;t be read: {playingError.message}</Text> : null}
         {playing && !playingHere ? (
           <Text style={styles.muted}>Your open round is at {playing.course_name}.</Text>
         ) : null}
@@ -98,7 +99,7 @@ export default function Course() {
           disabled={busy || playing === undefined}
           accessibilityRole="button"
         >
-          <Text style={styles.primaryText}>{playing ? `Resume on hole ${playing.current_hole}` : "Tee off on 1"}</Text>
+          <Text style={styles.primaryText}>{playing ? `Resume on hole ${playing.current_hole}` : holes.length ? `Tee off on ${holes[0].index}` : "Tee off"}</Text>
         </Pressable>
         <Text style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
       </SafeAreaView>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import * as Location from "expo-location";
@@ -17,7 +17,7 @@ const STAGES: Stage[] = ["fetching", "reading", "saving"];
 const STAGE_TEXT: Record<Stage, string> = { fetching: "Getting the map…", reading: "Reading holes and greens…", saving: "Saving…" };
 
 function failText(e: unknown, what: string): string {
-  if (!(e instanceof FetchError)) return `This course's map couldn't be read, so it wasn't saved.`;
+  if (!(e instanceof FetchError)) return `${what} failed: ${String(e)}`;
   if (e.kind === "offline") return `No internet. ${what} needs signal; try again when you have it.`;
   if (e.kind === "busy" || e.kind === "timeout") return "The map server is busy. Try again in a minute.";
   return "The map server sent something unexpected. Try again later.";
@@ -27,6 +27,10 @@ const keyOf = (h: CourseHit) => {
   const k = courseKey(h.refs);
   return `${k.osmType}/${k.osmId}`;
 };
+/** A first fix indoors can take minutes; past this, say location isn't available (Claude's number). */
+const FIX_TIMEOUT_MS = 10_000;
+const timeout = (ms: number) => new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no location fix")), ms));
+
 const miles = (a: LonLat, b: LonLat) => `${(distanceM(a, b) / 1609.344).toFixed(1)} mi`;
 
 export default function Search() {
@@ -39,17 +43,24 @@ export default function Search() {
   const [status, setStatus] = useState<string | null>("Finding courses near you…");
   const [locationOff, setLocationOff] = useState(false);
   const [saving, setSaving] = useState<Record<string, Stage | { error: string }>>({});
+  const [retry, setRetry] = useState<(() => void) | null>(null);
+  const latest = useRef(0); // only the newest search may set the list
+  const inFlight = useRef(new Set<string>()); // a double tap can't start two saves
 
-  const searchAt = useCallback(async (center: LonLat, place?: string) => {
+  const searchAt = useCallback(async (n: number, center: LonLat, place?: string) => {
+    setRetry(null);
     setStatus(place ? `Finding courses near ${place}…` : "Finding courses near you…");
     try {
       const found = await searchCourses(center);
+      if (n !== latest.current) return;
       found.sort((a, b) => distanceM(center, a.center) - distanceM(center, b.center));
       setOrigin({ center, place });
       setHits(found);
       setStatus(found.length ? null : "No golf courses within 25 miles.");
     } catch (e) {
+      if (n !== latest.current) return;
       setStatus(failText(e, "Search"));
+      setRetry(() => () => searchAt(++latest.current, center, place));
     }
   }, []);
 
@@ -60,9 +71,11 @@ export default function Search() {
         if (!granted) throw new Error("location permission not granted");
         const pos =
           (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 })) ??
-          (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-        await searchAt([pos.coords.longitude, pos.coords.latitude]);
+          (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), timeout(FIX_TIMEOUT_MS)]));
+        const n = ++latest.current;
+        await searchAt(n, [pos.coords.longitude, pos.coords.latitude]);
       } catch {
+        if (latest.current > 0) return; // a place search already started
         setLocationOff(true);
         setStatus(null);
       }
@@ -73,28 +86,45 @@ export default function Search() {
   async function submit() {
     const q = text.trim();
     if (!q) return;
+    const n = ++latest.current;
+    setRetry(null);
     setStatus(`Looking up "${q}"…`);
     try {
       const place = await findPlace(q);
+      if (n !== latest.current) return;
       if (!place) return setStatus(`Nothing found for "${q}". Try a town or the course's full name.`);
-      await searchAt(place.center, place.name.split(",")[0]);
+      await searchAt(n, place.center, place.name.split(",")[0]);
     } catch (e) {
+      if (n !== latest.current) return;
       setStatus(failText(e, "Search"));
+      setRetry(() => submit);
     }
   }
 
   async function save(hit: CourseHit) {
     const key = keyOf(hit);
+    if (inFlight.current.has(key)) return;
+    inFlight.current.add(key);
     const stage = (s: Stage) => setSaving((m) => ({ ...m, [key]: s }));
+    const fail = (error: string) => setSaving((m) => ({ ...m, [key]: { error } }));
     try {
       stage("fetching");
-      const geo = await fetchCourse(hit, stage);
+      let geo;
+      try {
+        geo = await fetchCourse(hit, stage);
+      } catch (e) {
+        return fail(e instanceof FetchError ? failText(e, "Saving a course") : "This course's map couldn't be read, so it wasn't saved.");
+      }
       stage("saving");
-      const id = await saveCourse(db, hit, geo);
-      setSaving(({ [key]: _, ...rest }) => rest);
-      router.push({ pathname: "/course/[id]", params: { id } });
-    } catch (e) {
-      setSaving((m) => ({ ...m, [key]: { error: failText(e, "Saving a course") } }));
+      try {
+        const id = await saveCourse(db, hit, geo);
+        // the key stays set: the row turns to "Saved" when the saved list re-queries
+        router.push({ pathname: "/course/[id]", params: { id } });
+      } catch {
+        fail("Couldn't save to the phone. Check there's free storage, then try again.");
+      }
+    } finally {
+      inFlight.current.delete(key);
     }
   }
 
@@ -124,6 +154,11 @@ export default function Search() {
         </View>
       )}
       {status && <Text style={styles.muted}>{status}</Text>}
+      {retry && (
+        <Pressable style={[styles.secondary, styles.start]} onPress={retry}>
+          <Text style={styles.secondaryText}>Try again</Text>
+        </Pressable>
+      )}
       {origin?.place && <Text style={styles.muted}>Near {origin.place}</Text>}
       <FlatList
         data={shown}
@@ -136,7 +171,7 @@ export default function Search() {
           const key = keyOf(item);
           const id = savedId.get(key);
           const s = saving[key];
-          const busy = typeof s === "string";
+          const busy = typeof s === "string" && !id;
           const facts = [origin && miles(origin.center, item.center), item.holesTag && `${item.holesTag} holes`].filter(Boolean).join(" · ");
           return (
             <View style={styles.row}>
@@ -163,7 +198,7 @@ export default function Search() {
                   <Text style={styles.muted}>{STAGE_TEXT[s]}</Text>
                 </View>
               )}
-              {s && !busy && (
+              {typeof s === "object" && !id && (
                 <View style={styles.note}>
                   <Text style={styles.body}>{s.error}</Text>
                 </View>
@@ -207,6 +242,7 @@ const styles = StyleSheet.create({
     borderColor: color.green,
   },
   secondaryText: { fontSize: 15, fontWeight: "600", color: color.green },
+  start: { alignSelf: "flex-start" },
   track: { height: 6, borderRadius: 3, backgroundColor: color.line, overflow: "hidden", marginBottom: 4 },
   bar: { height: 6, backgroundColor: color.green },
   attribution: { fontSize: 11, color: color.muted },

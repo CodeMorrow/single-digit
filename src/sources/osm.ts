@@ -3,6 +3,7 @@
 
 import {
   centroid,
+  distanceM,
   distanceToLineM,
   greenForHoles,
   pointInPolygon,
@@ -21,10 +22,10 @@ export type OsmElement = {
   id: number;
   tags?: Record<string, string>;
   bounds?: Bounds;
-  geometry?: Pt[];
-  members?: { type: string; ref: number; role: string; geometry?: Pt[] }[];
+  geometry?: (Pt | null)[];
+  members?: { type: string; ref: number; role: string; geometry?: (Pt | null)[] }[];
 };
-export type OverpassJson = { elements: OsmElement[] };
+export type OverpassJson = { elements: OsmElement[]; remark?: string };
 
 export type OsmRef = { osmType: 'way' | 'relation'; osmId: number };
 
@@ -42,7 +43,7 @@ export type Hole = HoleLine & { index: number; par?: number; strokeIndex?: numbe
 
 export type CourseGeo = {
   outline: Polygon[];
-  /** In play order: 1…n from `ref`, then OSM id. */
+  /** In play order (see playOrder): index 1…n. */
   holes: Hole[];
   greens: Feature[];
   tees: Feature[];
@@ -65,7 +66,17 @@ export function saveQuery(b: Bounds, padM = 100): string {
   return `[out:json][timeout:50];(nwr["golf"](${bb});nwr["leisure"="golf_course"](${bb}););out geom;`;
 }
 
+/** Overpass answers HTTP 200 with a `remark` (and partial or no elements) when a query times out or fails. */
+export function checkResponse(json: unknown): OverpassJson {
+  const j = json as Partial<OverpassJson> | null;
+  if (!j || !Array.isArray(j.elements)) throw new Error('overpass: no elements in the response');
+  if (j.remark && /error|timed out|timeout|out of memory/i.test(j.remark)) throw new Error(`overpass: ${j.remark}`);
+  return j as OverpassJson;
+}
+
 const NOT_A_COURSE = /mini.?golf|driving range|putt.?putt/i;
+const isRange = (tags: Record<string, string>) =>
+  tags.golf === 'driving_range' || tags.golf_course === 'driving_range' || (tags.name !== undefined && NOT_A_COURSE.test(tags.name));
 /** Polygons sharing a name merge when their boxes come this close (Claude's number). */
 const MERGE_GAP_M = 50;
 
@@ -82,20 +93,32 @@ function near(a: Bounds, b: Bounds, gapM: number): boolean {
   return a.minlat - dLat <= b.maxlat && b.minlat - dLat <= a.maxlat && a.minlon - dLon <= b.maxlon && b.minlon - dLon <= a.maxlon;
 }
 
-export function parseSearch(json: OverpassJson): CourseHit[] {
+export function parseSearch(raw: unknown): CourseHit[] {
   const hits: CourseHit[] = [];
-  for (const el of json.elements) {
-    if (el.type === 'node' || !el.bounds || el.tags?.leisure !== 'golf_course') continue;
-    const name = el.tags.name;
-    if (name && NOT_A_COURSE.test(name)) continue;
-    const ref: OsmRef = { osmType: el.type, osmId: el.id };
-    const same = name ? hits.find((h) => h.name === name && near(h.bounds, el.bounds!, MERGE_GAP_M)) : undefined;
+  for (const el of checkResponse(raw).elements) {
+    if (el.type === 'node' || !el.bounds || el.tags?.leisure !== 'golf_course' || isRange(el.tags)) continue;
     const holes = Number(el.tags.holes);
-    if (same) {
-      same.refs.push(ref);
-      same.bounds = union(same.bounds, el.bounds);
-    } else {
-      hits.push({ name, holesTag: Number.isFinite(holes) && holes > 0 ? holes : undefined, refs: [ref], bounds: el.bounds, center: [0, 0] });
+    hits.push({
+      name: el.tags.name,
+      holesTag: Number.isFinite(holes) && holes > 0 ? holes : undefined,
+      refs: [{ osmType: el.type, osmId: el.id }],
+      bounds: el.bounds,
+      center: [0, 0],
+    });
+  }
+  // merge pieces sharing a name whose boxes come close, until nothing merges (order-independent)
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let a = 0; a < hits.length && !merged; a++) {
+      for (let b = a + 1; b < hits.length; b++) {
+        if (hits[a].name === undefined || hits[a].name !== hits[b].name || !near(hits[a].bounds, hits[b].bounds, MERGE_GAP_M)) continue;
+        const [x, y] = [hits[a], hits.splice(b, 1)[0]];
+        x.refs.push(...y.refs);
+        x.bounds = union(x.bounds, y.bounds);
+        x.holesTag ??= y.holesTag;
+        merged = true;
+        break;
+      }
     }
   }
   for (const h of hits) h.center = [(h.bounds.minlon + h.bounds.maxlon) / 2, (h.bounds.minlat + h.bounds.maxlat) / 2];
@@ -103,6 +126,8 @@ export function parseSearch(json: OverpassJson): CourseHit[] {
 }
 
 const ll = (p: Pt): LonLat => [p.lon, p.lat];
+/** Overpass can put null in a geometry list (a node it couldn't place): skip those points. */
+const lls = (g?: (Pt | null)[]): LonLat[] => (g ?? []).filter((p): p is Pt => p != null).map(ll);
 const same = (a: LonLat, b: LonLat) => a[0] === b[0] && a[1] === b[1];
 
 /** Joins way pieces end to end into closed rings; pieces that never close are dropped. */
@@ -126,11 +151,11 @@ function joinRings(pieces: LonLat[][]): Ring[] {
 /** A closed way, or a multipolygon relation's outer rings each with the inner rings inside it. */
 function polygonsOf(el: OsmElement): Polygon[] {
   if (el.type === 'way') {
-    const ring = (el.geometry ?? []).map(ll);
+    const ring = lls(el.geometry);
     return ring.length >= 4 && same(ring[0], ring[ring.length - 1]) ? [[ring]] : [];
   }
-  if (el.type !== 'relation') return [];
-  const ways = (role: string) => (el.members ?? []).filter((m) => m.type === 'way' && m.role === role && m.geometry).map((m) => m.geometry!.map(ll));
+  if (el.type !== 'relation' || el.tags?.type !== 'multipolygon') return [];
+  const ways = (role: string) => (el.members ?? []).filter((m) => m.type === 'way' && m.role === role).map((m) => lls(m.geometry));
   const outers = joinRings([...ways('outer'), ...ways('')]);
   const inners = joinRings(ways('inner'));
   return outers.map((o) => [o, ...inners.filter((r) => pointInPolygon(r[0], [o]))]);
@@ -146,24 +171,61 @@ export const NEAR_HOLE_M = 30;
 
 const num = (v?: string) => (v !== undefined && /^\d+$/.test(v) ? Number(v) : undefined);
 
+type RawHole = { el: OsmElement; line: LonLat[] };
+const byRef = (a: RawHole, b: RawHole) => (num(a.el.tags?.ref) ?? Infinity) - (num(b.el.tags?.ref) ?? Infinity) || a.el.id - b.el.id;
+
+/**
+ * The next hole's tee is at most this far from the last green; farther ends the loop (Claude's number).
+ * shortcut: a fixed limit; a course with longer walks between holes interleaves its loops again, revisit with real 27-hole data.
+ */
+const LOOP_HOP_M = 400;
+
+/**
+ * Play order. Unique refs: by ref, unnumbered holes last. Repeated refs (27 holes, two loops):
+ * from the lowest-ref hole left, follow the loop to the next ref whose tee end is nearest this
+ * green end (within LOOP_HOP_M), then start again from the lowest-ref hole left.
+ */
+function playOrder(raw: RawHole[]): RawHole[] {
+  const sorted = [...raw].sort(byRef);
+  const refs = sorted.map((h) => num(h.el.tags?.ref)).filter((r): r is number => r !== undefined);
+  if (new Set(refs).size === refs.length) return sorted;
+  const left = [...sorted];
+  const out: RawHole[] = [];
+  while (left.length) {
+    let cur = left.shift()!;
+    out.push(cur);
+    for (;;) {
+      const ref = num(cur.el.tags?.ref);
+      const end = cur.line[cur.line.length - 1];
+      const hop = (h: RawHole) => distanceM(end, h.line[0]);
+      const cands = left.filter((h) => ref !== undefined && num(h.el.tags?.ref) === ref + 1 && hop(h) <= LOOP_HOP_M);
+      if (cands.length === 0) break;
+      cur = cands.reduce((a, b) => (hop(a) <= hop(b) ? a : b));
+      left.splice(left.indexOf(cur), 1);
+      out.push(cur);
+    }
+  }
+  return out;
+}
+
 /**
  * One course from a save query's JSON. `refs` are the course's own polygons (from the search hit):
  * neighbours in the same box (another course, a driving range) are not part of the outline.
  */
-export function parseCourse(json: OverpassJson, refs: OsmRef[]): CourseGeo {
-  const els = json.elements;
+export function parseCourse(raw: unknown, refs: OsmRef[]): CourseGeo {
+  const els = checkResponse(raw).elements;
   const outline = els
     .filter((el) => refs.some((r) => r.osmType === el.type && r.osmId === el.id))
     .flatMap(polygonsOf);
-  if (outline.length === 0) throw new Error('course outline not found in the response');
+  if (outline.length === 0) throw new Error('course outline not found in the response, or not closed');
   const inCourse = (p: LonLat) => outline.some((poly) => pointInPolygon(p, poly));
 
-  const holes: Hole[] = els
-    .filter((el) => el.type === 'way' && el.tags?.golf === 'hole' && (el.geometry?.length ?? 0) >= 2)
-    .map((el) => ({ el, line: el.geometry!.map(ll) }))
-    .filter(({ line }) => shareInside(line, outline) > HOLE_INSIDE_SHARE)
-    .sort((a, b) => (num(a.el.tags!.ref) ?? Infinity) - (num(b.el.tags!.ref) ?? Infinity) || a.el.id - b.el.id)
-    .map(({ el, line }, i) => ({
+  const holes: Hole[] = playOrder(
+    els
+      .filter((el) => el.type === 'way' && el.tags?.golf === 'hole')
+      .map((el) => ({ el, line: lls(el.geometry) }))
+      .filter(({ line }) => line.length >= 2 && shareInside(line, outline) > HOLE_INSIDE_SHARE),
+  ).map(({ el, line }, i) => ({
       id: `way/${el.id}`,
       index: i + 1,
       ref: el.tags!.ref,

@@ -174,33 +174,35 @@ const num = (v?: string) => (v !== undefined && /^\d+$/.test(v) ? Number(v) : un
 type RawHole = { el: OsmElement; line: LonLat[] };
 const byRef = (a: RawHole, b: RawHole) => (num(a.el.tags?.ref) ?? Infinity) - (num(b.el.tags?.ref) ?? Infinity) || a.el.id - b.el.id;
 
+/** The next hole's tee is at most this far from the last green; farther ends the loop (Claude's number). */
+const LOOP_HOP_M = 200;
+
 /**
- * Play order. Unique refs: by ref, unnumbered holes last. Repeated refs (27 holes, two loops): each
- * loop is followed from a lowest-ref hole to the next ref whose tee end is nearest this green end;
- * loops in OSM id order of their first hole, then any hole no loop reached.
+ * Play order. Unique refs: by ref, unnumbered holes last. Repeated refs (27 holes, two loops):
+ * from the lowest-ref hole left, follow the loop to the next ref whose tee end is nearest this
+ * green end (within LOOP_HOP_M), then start again from the lowest-ref hole left.
  */
 function playOrder(raw: RawHole[]): RawHole[] {
   const sorted = [...raw].sort(byRef);
   const refs = sorted.map((h) => num(h.el.tags?.ref)).filter((r): r is number => r !== undefined);
   if (new Set(refs).size === refs.length) return sorted;
-  const left = new Set(sorted);
+  const left = [...sorted];
   const out: RawHole[] = [];
-  for (const start of sorted.filter((h) => num(h.el.tags?.ref) === refs[0])) {
-    if (!left.has(start)) continue;
-    let cur = start;
-    left.delete(cur);
+  while (left.length) {
+    let cur = left.shift()!;
     out.push(cur);
     for (;;) {
-      const next = num(cur.el.tags?.ref)! + 1;
+      const ref = num(cur.el.tags?.ref);
       const end = cur.line[cur.line.length - 1];
-      const cands = [...left].filter((h) => num(h.el.tags?.ref) === next);
+      const hop = (h: RawHole) => distanceM(end, h.line[0]);
+      const cands = left.filter((h) => ref !== undefined && num(h.el.tags?.ref) === ref + 1 && hop(h) <= LOOP_HOP_M);
       if (cands.length === 0) break;
-      cur = cands.reduce((a, b) => (distanceM(end, a.line[0]) <= distanceM(end, b.line[0]) ? a : b));
-      left.delete(cur);
+      cur = cands.reduce((a, b) => (hop(a) <= hop(b) ? a : b));
+      left.splice(left.indexOf(cur), 1);
       out.push(cur);
     }
   }
-  return [...out, ...sorted.filter((h) => left.has(h))];
+  return out;
 }
 
 /**

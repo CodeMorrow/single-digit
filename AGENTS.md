@@ -29,10 +29,17 @@ Run lint and typecheck before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
-## Building with EAS
+## Building
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+No EAS builds unless the owner asks (free-tier quota). Desk work runs in Expo Go; anything tested on the course runs from a local Release build: `npx expo run:ios --configuration Release --device`. See docs/architecture.md › "Expo Go vs real builds".
+
+## Project rules
+
+- Read docs/architecture.md (the plan and the current slice) and docs/design.md (colors, type, components, screen patterns, data rules) before changing anything.
+- Free data only: OpenStreetMap (Overpass, Nominatim), USGS, Open-Meteo, Apple Maps. Never GolfKit data in the app.
+- Screens in `src/app/` hold no SQL and no math: they call `src/data/` and pure functions in `src/geo/` and `src/golf/`.
+- Create a folder only when the slice being built needs it.
+- One small PR per step; CI (typecheck, lint, jest) must pass.
 
 ## Rules
 

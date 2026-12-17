@@ -191,3 +191,31 @@ export function greenForHoles(holes: HoleLine[], allGreens: Feature[]): Map<stri
   }
   return out;
 }
+
+/** Metres from p to the nearest point of a line (one point: distance to it). */
+export function distanceToLineM(p: LonLat, line: LonLat[]): number {
+  if (line.length === 1) return distanceM(p, line[0]);
+  const xy = toXY(p);
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) best = Math.min(best, segDistance([0, 0], xy(line[i - 1]), xy(line[i])));
+  return best;
+}
+
+/** Share of a line's length (0..1) inside any of the polygons, sampled every stepM metres. */
+export function shareInside(line: LonLat[], polys: Polygon[], stepM = 5): number {
+  let total = 0;
+  let inside = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1];
+    const b = line[i];
+    const len = distanceM(a, b);
+    const n = Math.max(1, Math.ceil(len / stepM));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n; // midpoint of each piece
+      const p: LonLat = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      total += len / n;
+      if (polys.some((poly) => pointInPolygon(p, poly))) inside += len / n;
+    }
+  }
+  return total === 0 ? 0 : inside / total;
+}

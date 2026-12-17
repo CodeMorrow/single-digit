@@ -1,3 +1,4 @@
+import type { Polygon } from "../geo/geo";
 import type { CourseGeo, CourseHit, OsmRef } from "../sources/osm";
 import { type Db, emitChange, newId, now } from "./db";
 
@@ -107,14 +108,44 @@ export function savedCourses(db: Db): Promise<SavedCourse[]> {
 }
 
 export type CourseFeatures = Omit<CourseGeo, "tags" | "outline">;
-export type SavedCourseDetail = SavedCourse & { saved_at: string; features: CourseFeatures };
+export type SavedCourseDetail = SavedCourse & {
+  saved_at: string;
+  outline: Polygon[];
+  features: CourseFeatures;
+};
 
 export async function getCourse(db: Db, id: string): Promise<SavedCourseDetail | null> {
-  const row = await db.getFirstAsync<SavedCourse & { saved_at: string; features: string }>(
-    `SELECT r.id, r.osm_type, r.osm_id, r.name, c.bytes, c.saved_at, g.features FROM course_ref r
+  const row = await db.getFirstAsync<SavedCourse & { saved_at: string; outline: string | null; features: string }>(
+    `SELECT r.id, r.osm_type, r.osm_id, r.name, c.bytes, c.saved_at, c.outline, g.features FROM course_ref r
      JOIN course c ON c.course_ref_id = r.id JOIN course_geo g ON g.course_ref_id = r.id
      WHERE r.id = ? AND r.deleted_at IS NULL`,
     id,
   );
-  return row && { ...row, features: JSON.parse(row.features) };
+  return (
+    row && {
+      ...row,
+      outline: row.outline ? JSON.parse(row.outline) : [],
+      features: JSON.parse(row.features),
+    }
+  );
+}
+
+export const PLAYING_HERE = "A round on this course is playing";
+
+/**
+ * Remove from phone: deletes the cached map (course, course_geo). The course_ref stays, so rounds played here keep
+ * their course. Refused while a round on this course is playing; the check and the delete share one transaction.
+ */
+export async function removeCourse(db: Db, id: string): Promise<void> {
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const playing = await txn.getFirstAsync(
+      "SELECT 1 FROM round WHERE course_ref_id = ? AND status = 'playing' AND deleted_at IS NULL",
+      id,
+    );
+    if (playing) throw new Error(PLAYING_HERE);
+    await txn.runAsync("DELETE FROM course_geo WHERE course_ref_id = ?", id);
+    await txn.runAsync("DELETE FROM course WHERE course_ref_id = ?", id);
+  });
+  emitChange("course");
+  emitChange("course_geo");
 }

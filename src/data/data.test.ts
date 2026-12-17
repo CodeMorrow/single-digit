@@ -2,9 +2,9 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { type Db, migrate, onChange } from "./db";
 import { migrations } from "./migrations";
-import { courseRefFor, getCourse, saveCourse, savedCourses } from "./courses";
+import { courseRefFor, getCourse, PLAYING_HERE, removeCourse, saveCourse, savedCourses } from "./courses";
 import { parseCourse, parseSearch } from "../sources/osm";
-import { deleteRound, getRound, playingRound, teeOff } from "./rounds";
+import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
 
@@ -157,4 +157,49 @@ test("save emits its change events after the commit, and none when it fails", as
   ]);
   // the failed save rolled back its new course_ref too
   expect(raw.prepare("SELECT count(*) AS n FROM course_ref").get()).toEqual({ n: 1 });
+});
+
+test("tee off copies par per hole; hole, pin and end only change a playing round", async () => {
+  const { db, courseId } = await setup();
+  const id = await teeOff(db, courseId, [4, 3, null]);
+  await setHole(db, id, 2);
+  await setPin(db, id, 2, "back");
+  await setPin(db, id, 3, "front");
+  let r = await getRound(db, id);
+  expect(JSON.parse(r!.pars!)).toEqual([4, 3, null]);
+  expect(r?.current_hole).toBe(2);
+  expect(JSON.parse(r!.pins)).toEqual({ "2": "back", "3": "front" });
+  await endRound(db, id);
+  await setHole(db, id, 9);
+  r = await getRound(db, id);
+  expect(r?.status).toBe("done");
+  expect(r?.ended_at).toBeTruthy();
+  expect(r?.current_hole).toBe(2);
+  expect(await playingRound(db)).toBeNull();
+});
+
+test("the playing round carries its course name, and is old after 12 hours", async () => {
+  const { db, courseId } = await setup();
+  await teeOff(db, courseId);
+  const r = (await playingRound(db))!;
+  expect(r.course_name).toBe("Miracle Hill");
+  const start = Date.parse(r.started_at);
+  expect(roundIsOld(r, start + OLD_ROUND_MS)).toBe(false);
+  expect(roundIsOld(r, start + OLD_ROUND_MS + 1)).toBe(true);
+});
+
+test("remove from phone drops the cached map, keeps the course_ref, and is refused while a round there plays", async () => {
+  const { db, raw } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  expect((await getCourse(db, id))?.outline.length).toBeGreaterThan(0);
+  const round = await teeOff(db, id);
+  await expect(removeCourse(db, id)).rejects.toThrow(PLAYING_HERE);
+  expect(await getCourse(db, id)).not.toBeNull();
+  await endRound(db, round);
+  await removeCourse(db, id);
+  expect(await getCourse(db, id)).toBeNull();
+  expect(await savedCourses(db)).toEqual([]);
+  expect(raw.prepare("SELECT count(*) AS n FROM course_ref").get()).toEqual({ n: 1 });
+  expect((await getRound(db, round))?.course_ref_id).toBe(id);
 });

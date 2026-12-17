@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSQLiteContext } from "expo-sqlite";
 import { type Db, type Table, onChange } from "./db";
 import { getCourse, savedCourses } from "./courses";
+import { getRound, playingRound } from "./rounds";
 
 // Query on mount, and again when the data layer says one of these tables changed.
 function useLive<T>(load: (db: Db) => Promise<T>, tables: readonly Table[]): { data?: T; error?: Error } {
@@ -33,4 +34,13 @@ export const useSavedCourses = () => useLive(savedCourses, COURSE_TABLES);
 export function useCourse(id: string) {
   const load = useCallback((db: Db) => getCourse(db, id), [id]);
   return useLive(load, COURSE_TABLES);
+}
+
+const ROUND_TABLES = ["round"] as const;
+
+export const usePlayingRound = () => useLive(playingRound, ROUND_TABLES);
+
+export function useRound(id: string) {
+  const load = useCallback((db: Db) => getRound(db, id), [id]);
+  return useLive(load, ROUND_TABLES);
 }

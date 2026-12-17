@@ -59,7 +59,9 @@ Golfer rows (`round`, `tee_set`, `hole_note`) point at **`course_ref`**, never a
 
 Every read in the data layer filters `deleted_at IS NULL`, and unique indexes include that condition. Purging soft-deleted rows waits for the server (no purge in v1). `setting` is key/value, keyed by name rather than a UUID: the one deliberate exception to design.md's UUID rule, since a setting has exactly one row per phone and sync merges it by key.
 
-Migrations: each one runs in a transaction together with its `PRAGMA user_version` bump; if `onInit` fails, the app shows an error screen with Export data still offered, not a blank app.
+Cache tables (`course`, `course_geo`, later `elevation`, `weather`) keep only `saved_at` and are wiped with a hard `DELETE`: they are refetchable and never exported, so the golfer-row columns don't apply. The migration test runs on Node's built-in `node:sqlite` (Node ≥ 22.13) behind the same five expo-sqlite methods the data layer uses (`Db` in `src/data/db.ts`).
+
+Migrations: each one runs in a transaction together with its `PRAGMA user_version` bump (WAL and `foreign_keys = ON` are set first, per connection); if `onInit` fails, the app shows an error screen with Export data still offered, not a blank app.
 
 Screens read with small hooks (`useRounds()`, `useCourse(id)`) that query on mount and re-query when **the data layer emits its own change event** (table name) after each write it makes. Not SQLite's change listener: that fires once per row with only a row id, and it isn't documented whether it fires inside `withExclusiveTransactionAsync`. That's enough for one phone; sync later slots in behind the same functions.
 

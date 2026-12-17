@@ -1,6 +1,6 @@
 # Single Digit: architecture (2026-12-17, review fixes applied)
 
-All 9 findings of the independent review ([architecture-review-2026-12-17.md](architecture-review-2026-12-17.md)) are applied below. Design rules live in [design.md](design.md); when the two disagree on data, design.md › "Data and storage" wins.
+All 9 findings of the independent review are applied below. Design rules live in [design.md](design.md); when the two disagree on data, design.md › "Data and storage" wins.
 
 ## Stack (checked with Context7, 2026-12-17)
 

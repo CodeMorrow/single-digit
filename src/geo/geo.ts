@@ -49,6 +49,11 @@ function toXY(origin: LonLat): (p: LonLat) => XY {
   return (p) => [(p[0] - origin[0]) * kx, (p[1] - origin[1]) * ky];
 }
 
+/** Calls fn for every edge, including the closing one (a repeated last point only adds a zero-length edge). */
+function eachEdge(poly: Polygon, fn: (a: LonLat, b: LonLat) => void): void {
+  for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) fn(ring[j], ring[i]);
+}
+
 function segDistance(p: XY, a: XY, b: XY): number {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
@@ -62,13 +67,11 @@ export function distanceToPolygonM(p: LonLat, poly: Polygon): number {
   if (pointInPolygon(p, poly)) return 0;
   const xy = toXY(p);
   let best = Infinity;
-  for (const ring of poly) {
-    for (let i = 1; i < ring.length; i++) best = Math.min(best, segDistance([0, 0], xy(ring[i - 1]), xy(ring[i])));
-  }
+  eachEdge(poly, (a, b) => (best = Math.min(best, segDistance([0, 0], xy(a), xy(b)))));
   return best;
 }
 
-/** Area centroid of the outline (holes ignored: greens rarely have them). */
+/** Area centroid of the outline. Holes are ignored (greens rarely have them); greenFCB still counts hole edges as crossings. */
 export function centroid(poly: Polygon): LonLat {
   const ring = poly[0];
   const origin = ring[0];
@@ -84,7 +87,7 @@ export function centroid(poly: Polygon): LonLat {
     cx += (x0 + x1) * cross;
     cy += (y0 + y1) * cross;
   }
-  if (a2 === 0) return origin;
+  if (Math.abs(a2) < 1e-6) return [ring.reduce((t, p) => t + p[0], 0) / ring.length, ring.reduce((t, p) => t + p[1], 0) / ring.length];
   const kx = rad(1) * EARTH_M * Math.cos(rad(origin[1]));
   const ky = rad(1) * EARTH_M;
   return [origin[0] + cx / (3 * a2) / kx, origin[1] + cy / (3 * a2) / ky];
@@ -108,20 +111,21 @@ export function greenFCB(you: LonLat, green: Polygon): Fcb {
   if (len2 === 0) return { center };
   // t = position along you→centroid as a fraction of that distance (centroid is t = 1)
   const ts: number[] = [];
-  for (const ring of green) {
-    for (let i = 1; i < ring.length; i++) {
-      const a = xy(ring[i - 1]);
-      const b = xy(ring[i]);
-      const e: XY = [b[0] - a[0], b[1] - a[1]];
-      const den = d[0] * e[1] - d[1] * e[0];
-      if (den === 0) continue; // edge parallel to the line
-      const t = (a[0] * e[1] - a[1] * e[0]) / den;
-      const s = (a[0] * d[1] - a[1] * d[0]) / den;
-      if (t > 0 && s >= 0 && s <= 1) ts.push(t);
-    }
-  }
+  eachEdge(green, (p0, p1) => {
+    const a = xy(p0);
+    const e: XY = [xy(p1)[0] - a[0], xy(p1)[1] - a[1]];
+    const den = d[0] * e[1] - d[1] * e[0];
+    if (den === 0) return; // edge parallel to the line
+    // solve t·d = a + s·e: t along your line (centroid at 1), s along the edge (0..1)
+    const t = (a[0] * e[1] - a[1] * e[0]) / den;
+    const s = (a[0] * d[1] - a[1] * d[0]) / den;
+    if (t > 0 && s >= 0 && s <= 1) ts.push(t);
+  });
   if (ts.length === 0) return { front: center, center, back: center };
-  return { front: Math.min(Math.min(...ts) * center, center), center, back: Math.max(Math.max(...ts) * center, center) };
+  const front = Math.min(...ts) * center;
+  const back = Math.max(...ts) * center;
+  // a concave green's centroid can sit off the green (in a kidney's notch): then center is the middle of the green on your line
+  return pointInPolygon(c, green) ? { front, center, back } : { front, center: (front + back) / 2, back };
 }
 
 export type HoleLine = { id: string; ref?: string; line: LonLat[] };
@@ -143,40 +147,43 @@ function nearest(p: LonLat, fs: Feature[]): { f?: Feature; m: number } {
 export function greenEnd(hole: HoleLine, greens: Feature[], tees: Feature[]): LonLat {
   const a = hole.line[0];
   const b = hole.line[hole.line.length - 1];
-  const ga = nearest(a, greens).m;
-  const gb = nearest(b, greens).m;
-  if (ga !== gb) return ga < gb ? a : b;
-  // tie (both ends on greens, or no greens): the end nearer a tee is the tee end
-  return nearest(a, tees).m <= nearest(b, tees).m ? b : a;
+  // near a green and far from a tee; a tee end often sits near the previous hole's green
+  const score = (p: LonLat) => nearest(p, greens).m - (tees.length ? nearest(p, tees).m : 0);
+  return score(a) < score(b) ? a : b; // a tie keeps the last point: most lines are drawn tee→green
 }
 
+/** Ref matches only count this close to the green end: refs repeat on 27-hole and two-loop courses (Claude's number). */
+export const REF_SEARCH_M = 100;
+
+const usable = (f: Feature) => f.poly.length > 0 && f.poly[0].length >= 3;
+
 /**
- * The green for each hole, by hole id. Per hole: (1) the green containing its green end;
- * (2) else a green whose ref matches the hole's; (3) else the nearest green within
- * GREEN_SEARCH_M that no other hole has claimed. A shared green may serve two holes
- * through (1) or (2). A hole with no entry is "not mapped".
+ * The green for each hole, by hole id. Each rule runs for every hole before the next one:
+ * (1) the green containing the hole's green end; (2) the nearest green whose ref matches the
+ * hole's, within REF_SEARCH_M; (3) the nearest green within GREEN_SEARCH_M that no hole has
+ * claimed yet. A shared green may serve two holes through (1) or (2). A hole with no entry,
+ * or with no points, is "not mapped". Greens with fewer than 3 points are ignored.
  */
-export function greenForHoles(holes: HoleLine[], greens: Feature[], tees: Feature[]): Map<string, Feature> {
+export function greenForHoles(holes: HoleLine[], allGreens: Feature[], tees: Feature[]): Map<string, Feature> {
+  const greens = allGreens.filter(usable);
   const out = new Map<string, Feature>();
-  const claimed = new Set<string>();
-  const ends = new Map(holes.map((h) => [h.id, greenEnd(h, greens, tees)]));
-  for (const h of holes) {
-    const end = ends.get(h.id)!;
-    const g =
-      greens.find((g) => pointInPolygon(end, g.poly)) ??
-      (h.ref !== undefined ? greens.find((g) => g.ref === h.ref) : undefined);
-    if (g) {
-      out.set(h.id, g);
-      claimed.add(g.id);
-    }
+  const ends = new Map<string, LonLat>();
+  for (const h of holes) if (h.line.length > 0) ends.set(h.id, greenEnd(h, greens, tees.filter(usable)));
+  const open = () => holes.filter((h) => ends.has(h.id) && !out.has(h.id));
+  const claimed = () => new Set([...out.values()].map((g) => g.id));
+  for (const h of open()) {
+    const g = greens.find((g) => pointInPolygon(ends.get(h.id)!, g.poly));
+    if (g) out.set(h.id, g);
   }
-  for (const h of holes) {
-    if (out.has(h.id)) continue;
-    const { f, m } = nearest(ends.get(h.id)!, greens.filter((g) => !claimed.has(g.id)));
-    if (f && m <= GREEN_SEARCH_M) {
-      out.set(h.id, f);
-      claimed.add(f.id);
-    }
+  for (const h of open()) {
+    if (h.ref === undefined) continue;
+    const { f, m } = nearest(ends.get(h.id)!, greens.filter((g) => g.ref === h.ref));
+    if (f && m <= REF_SEARCH_M) out.set(h.id, f);
+  }
+  for (const h of open()) {
+    const taken = claimed();
+    const { f, m } = nearest(ends.get(h.id)!, greens.filter((g) => !taken.has(g.id)));
+    if (f && m <= GREEN_SEARCH_M) out.set(h.id, f);
   }
   return out;
 }

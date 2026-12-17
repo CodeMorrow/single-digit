@@ -6,6 +6,23 @@ import { courseRefFor, getCourse, PLAYING_HERE, removeCourse, saveCourse, savedC
 import { parseCourse, parseSearch } from "../sources/osm";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
+// Fake documents folder: the file names that exist.
+const mockFiles = new Set<string>();
+jest.mock("expo-file-system", () => ({
+  Paths: { document: "documents" },
+  File: class {
+    name: string;
+    constructor(_dir: string, name: string) {
+      this.name = name;
+    }
+    get exists() {
+      return mockFiles.has(this.name);
+    }
+    delete() {
+      mockFiles.delete(this.name);
+    }
+  },
+}));
 jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
 
 // node:sqlite behind the expo-sqlite methods the data layer uses (variadic params only).
@@ -202,4 +219,13 @@ test("remove from phone drops the cached map, keeps the course_ref, and is refus
   expect(await savedCourses(db)).toEqual([]);
   expect(raw.prepare("SELECT count(*) AS n FROM course_ref").get()).toEqual({ n: 1 });
   expect((await getRound(db, round))?.course_ref_id).toBe(id);
+});
+
+test("deleting a round deletes its fix log, and only its own", async () => {
+  const { db, courseId } = await setup();
+  const id = await teeOff(db, courseId);
+  mockFiles.add(`fix-log-${id}.jsonl`).add("fix-log-other.jsonl");
+  await deleteRound(db, id);
+  expect([...mockFiles]).toEqual(["fix-log-other.jsonl"]);
+  await expect(deleteRound(db, "no-log")).resolves.toBeUndefined();
 });

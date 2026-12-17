@@ -32,6 +32,8 @@ export default function Round() {
   const holeNo = hole?.index ?? round?.current_hole ?? 1;
   const green = course?.features.greens.find((g) => g.id === hole?.greenId)?.poly;
   const pins: Record<string, Pin> = round ? JSON.parse(round.pins) : {};
+  // par from the tee-off snapshot (round.pars, in play order), not the course as saved now
+  const par = hole && round?.pars ? (JSON.parse(round.pars) as (number | null)[])[holes.indexOf(hole)] : undefined;
   const pin = pins[holeNo] ?? "center";
   const yards = course
     ? roundYards({
@@ -53,6 +55,8 @@ export default function Round() {
     const line = {
       kind: "fix",
       t: f.time,
+      // the clock the shown yards were judged with (stale = now - t > 10 s), so a replay gets the same answer
+      now: gps.now,
       lon: f.at[0],
       lat: f.at[1],
       acc: f.accuracyM,
@@ -65,7 +69,7 @@ export default function Round() {
       () => setLogError(undefined),
       (e: Error) => setLogError(e.message),
     );
-  }, [gps.fix, gps.precise, holeNo, pin, yards, log, round?.status]);
+  }, [gps.fix, gps.now, gps.precise, holeNo, pin, yards, log, round?.status]);
 
   if (roundError || courseError)
     return <Message text={`This round couldn't be read: ${(roundError ?? courseError)!.message}`} />;
@@ -171,7 +175,7 @@ export default function Round() {
             accessibilityHint="Opens the hole picker"
           >
             <Text style={styles.title}>{holes.length ? `Hole ${holeNo}` : "Not mapped"}</Text>
-            <Text style={styles.sub}>{[hole?.par && `Par ${hole.par}`, course.name].filter(Boolean).join(" · ")}</Text>
+            <Text style={styles.sub}>{[par && `Par ${par}`, course.name].filter(Boolean).join(" · ")}</Text>
           </Pressable>
           <Arrow
             label="Next hole"

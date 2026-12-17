@@ -7,14 +7,15 @@ import { getRound, playingRound } from "./rounds";
 // Query on mount, and again when the data layer says one of these tables changed.
 function useLive<T>(load: (db: Db) => Promise<T>, tables: readonly Table[]): { data?: T; error?: Error } {
   const db = useSQLiteContext();
-  const [state, setState] = useState<{ data?: T; error?: Error }>({});
+  // tagged with the load it came from, so a screen never sees another id's result while the new one loads
+  const [state, setState] = useState<{ data?: T; error?: Error; from?: typeof load }>({});
   useEffect(() => {
     let latest = 0;
     const run = () => {
       const n = ++latest;
       load(db).then(
-        (data) => n === latest && setState({ data }),
-        (error: Error) => n === latest && setState({ error }),
+        (data) => n === latest && setState({ data, from: load }),
+        (error: Error) => n === latest && setState({ error, from: load }),
       );
     };
     run();
@@ -24,7 +25,7 @@ function useLive<T>(load: (db: Db) => Promise<T>, tables: readonly Table[]): { d
       off();
     };
   }, [db, load, tables]);
-  return state;
+  return state.from === load ? { data: state.data, error: state.error } : {};
 }
 
 const COURSE_TABLES = ["course_ref", "course", "course_geo"] as const;

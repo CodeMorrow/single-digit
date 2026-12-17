@@ -6,7 +6,7 @@ Status: first slice in progress (search a course, save it for offline, tee off, 
 
 ## Run it
 
-Needs Node 22 (`.nvmrc`) and Expo Go on an iPhone (SDK 58).
+Needs Node 22 (`.nvmrc`). Desk work runs in Expo Go (SDK 58) on an iPhone; on the course the app runs from a local Release build (`npx expo run:ios --configuration Release --device`), see [docs/architecture.md](docs/architecture.md) › "Expo Go vs real builds".
 
 ```sh
 npm ci

@@ -8,8 +8,10 @@ import { deleteRound, getRound, playingRound, teeOff } from "./rounds";
 jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
 
 // node:sqlite behind the expo-sqlite methods the data layer uses (variadic params only).
+// Differences: foreign keys forced off to match expo-sqlite's default, and the transaction runs on the
+// same connection (expo opens a new one with a plain BEGIN); commit/rollback behave the same.
 function memoryDb(): { db: Db; raw: DatabaseSync } {
-  const raw = new DatabaseSync(":memory:");
+  const raw = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
   const db = {
     execAsync: async (sql: string) => void raw.exec(sql),
     getFirstAsync: async (sql: string, ...p: SQLInputValue[]) => raw.prepare(sql).get(...p) ?? null,
@@ -53,9 +55,30 @@ test("migrates to the latest version, and a re-run is a no-op", async () => {
 
 test("a failed migration rolls back with its version bump", async () => {
   const { db, raw } = memoryDb();
-  await expect(migrate(db, [...migrations, ["CREATE TABLE half_done (a)", "NOT SQL"]])).rejects.toThrow();
+  await migrate(db);
+  // Fail on the bump itself, after the migration's DDL has run in the same transaction.
+  const failingBump = {
+    ...db,
+    withExclusiveTransactionAsync: (task: (txn: Db) => Promise<void>) =>
+      db.withExclusiveTransactionAsync((txn) =>
+        task({
+          ...txn,
+          execAsync: async (sql: string) => {
+            if (sql.startsWith("PRAGMA user_version =")) throw new Error("bump failed");
+            return txn.execAsync(sql);
+          },
+        } as unknown as Db),
+      ),
+  } as Db;
+  await expect(migrate(failingBump, [...migrations, ["CREATE TABLE half_done (a)"]])).rejects.toThrow("bump failed");
   expect(version(raw)).toBe(migrations.length);
   expect(raw.prepare("SELECT name FROM sqlite_master WHERE name = 'half_done'").get()).toBeUndefined();
+});
+
+test("a database from a newer app version is refused", async () => {
+  const { db, raw } = memoryDb();
+  raw.exec(`PRAGMA user_version = ${migrations.length + 1}`);
+  await expect(migrate(db)).rejects.toThrow(/newer version/);
 });
 
 test("a second playing round is refused", async () => {
@@ -75,9 +98,11 @@ test("soft-deleted rows don't come back, and free the playing slot", async () =>
   expect((await playingRound(db))?.id).toBe(next);
 });
 
-test("foreign keys are on", async () => {
-  const { db } = await setup();
-  await expect(teeOff(db, "no-such-course")).rejects.toThrow(/FOREIGN KEY/);
+test("saving the same course twice at once re-uses one course_ref", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const [a, b] = await Promise.all([courseRefFor(db, miracleHill), courseRefFor(db, miracleHill)]);
+  expect(a).toBe(b);
 });
 
 test("writes emit a change event with the table name", async () => {

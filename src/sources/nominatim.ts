@@ -8,9 +8,10 @@ const URL_BASE = 'https://nominatim.openstreetmap.org/search';
 let lastCall = 0;
 
 export async function findPlace(q: string): Promise<{ name: string; center: LonLat } | null> {
-  const gap = lastCall + 1000 - Date.now();
+  // Reserve the slot before waiting, so two quick calls still go out a second apart.
+  const gap = Math.max(0, lastCall + 1000 - Date.now());
+  lastCall = Date.now() + gap;
   if (gap > 0) await new Promise((r) => setTimeout(r, gap));
-  lastCall = Date.now();
   const raw = await fetchJson(`${URL_BASE}?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`, { timeoutMs: 15_000 });
   if (!Array.isArray(raw)) throw new FetchError('parse', 'nominatim: not a list');
   if (raw.length === 0) return null;

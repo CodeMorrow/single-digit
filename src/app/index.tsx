@@ -13,7 +13,7 @@ export default function Play() {
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <Text style={styles.title}>Play</Text>
       <Link href="/search" asChild>
-        <Pressable style={styles.search} accessibilityRole="search">
+        <Pressable style={styles.search} accessibilityRole="button">
           <Text style={styles.searchText}>Search courses</Text>
         </Pressable>
       </Link>

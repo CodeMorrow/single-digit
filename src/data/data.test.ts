@@ -2,7 +2,8 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { type Db, migrate, onChange } from "./db";
 import { migrations } from "./migrations";
-import { courseRefFor } from "./courses";
+import { courseRefFor, getCourse, saveCourse, savedCourses } from "./courses";
+import { parseCourse, parseSearch } from "../sources/osm";
 import { deleteRound, getRound, playingRound, teeOff } from "./rounds";
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
@@ -10,6 +11,7 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:cry
 // node:sqlite behind the expo-sqlite methods the data layer uses (variadic params only).
 // Differences: foreign keys forced off to match expo-sqlite's default, and the transaction runs on the
 // same connection (expo opens a new one with a plain BEGIN); commit/rollback behave the same.
+let inTransaction = false;
 function memoryDb(): { db: Db; raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
   const db = {
@@ -22,12 +24,15 @@ function memoryDb(): { db: Db; raw: DatabaseSync } {
     },
     withExclusiveTransactionAsync: async (task: (txn: unknown) => Promise<void>) => {
       raw.exec("BEGIN EXCLUSIVE");
+      inTransaction = true;
       try {
         await task(db);
         raw.exec("COMMIT");
       } catch (e) {
         raw.exec("ROLLBACK");
         throw e;
+      } finally {
+        inTransaction = false;
       }
     },
   };
@@ -113,4 +118,43 @@ test("writes emit a change event with the table name", async () => {
   off();
   await teeOff(db, courseId).catch(() => {});
   expect(seen).toEqual(["round"]);
+});
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- jest loads the JSON fixtures
+const fixture = (name: string) => require(`../../test/fixtures/osm/${name}.json`);
+const miracleHit = parseSearch(fixture("search")).find((h) => h.name === "Miracle Hill Golf Course")!;
+const miracleGeo = parseCourse(fixture("miracle-hill"), miracleHit.refs);
+
+test("a saved course reads back whole, and saving again replaces it under the same id", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  const course = await getCourse(db, id);
+  expect(course?.name).toBe("Miracle Hill Golf Course");
+  expect(course?.features.holes).toHaveLength(18);
+  expect(course?.features.holes.every((h) => h.greenId)).toBe(true);
+  expect(course?.bytes).toBeGreaterThan(10_000);
+  expect(await saveCourse(db, miracleHit, miracleGeo)).toBe(id);
+  expect(await savedCourses(db)).toEqual([expect.objectContaining({ id, osm_type: "way", osm_id: miracleHit.refs[0].osmId })]);
+});
+
+test("save emits its change events after the commit, and none when it fails", async () => {
+  const { db, raw } = memoryDb();
+  await migrate(db);
+  const seen: [string, boolean][] = [];
+  const off = onChange((t) => seen.push([t, inTransaction]));
+  await saveCourse(db, miracleHit, miracleGeo);
+  await saveCourse(db, miracleHit, miracleGeo);
+  raw.exec("DROP TABLE course_geo");
+  await expect(saveCourse(db, { ...miracleHit, refs: [{ osmType: "way", osmId: 1 }] }, miracleGeo)).rejects.toThrow();
+  off();
+  expect(seen).toEqual([
+    ["course_ref", false],
+    ["course", false],
+    ["course_geo", false],
+    ["course", false],
+    ["course_geo", false],
+  ]);
+  // the failed save rolled back its new course_ref too
+  expect(raw.prepare("SELECT count(*) AS n FROM course_ref").get()).toEqual({ n: 1 });
 });

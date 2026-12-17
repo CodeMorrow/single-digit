@@ -226,6 +226,16 @@ describe('parseCourse, made up', () => {
     expect(geo.holes.slice(0, 9).map((h) => h.ref)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
   });
 
+  test('long walks (300 m) between holes stay in the loop', () => {
+    // nines 2 km apart; hole k runs north from 600k to 600k+300, so each walk to the next tee is 300 m
+    const els: OsmElement[] = [{ type: 'way', id: 1, tags: { leisure: 'golf_course' }, geometry: box(-100, 0, 2100, 6000) }];
+    let id = 100;
+    for (let k = 1; k <= 9; k++) for (const col of [0, 2000]) els.push(hole(id++, String(k), col, 600 * k, 600 * k + 300));
+    const geo = parseCourse(json(els), [way(1)]);
+    const col = geo.holes.map((h) => (Math.round((h.line[0][0] - O[0]) * M_LON) === 0 ? 'A' : 'B')).join('');
+    expect(col).toBe('AAAAAAAAABBBBBBBBB');
+  });
+
   test("a gap in one nine doesn't jump to the other nine", () => {
     // two nines 1 km apart; the first has no hole 5
     const els: OsmElement[] = [{ type: 'way', id: 1, tags: { leisure: 'golf_course' }, geometry: box(-100, 0, 1100, 4000) }];

@@ -174,8 +174,11 @@ const num = (v?: string) => (v !== undefined && /^\d+$/.test(v) ? Number(v) : un
 type RawHole = { el: OsmElement; line: LonLat[] };
 const byRef = (a: RawHole, b: RawHole) => (num(a.el.tags?.ref) ?? Infinity) - (num(b.el.tags?.ref) ?? Infinity) || a.el.id - b.el.id;
 
-/** The next hole's tee is at most this far from the last green; farther ends the loop (Claude's number). */
-const LOOP_HOP_M = 200;
+/**
+ * The next hole's tee is at most this far from the last green; farther ends the loop (Claude's number).
+ * shortcut: a fixed limit; a course with longer walks between holes interleaves its loops again, revisit with real 27-hole data.
+ */
+const LOOP_HOP_M = 400;
 
 /**
  * Play order. Unique refs: by ref, unnumbered holes last. Repeated refs (27 holes, two loops):

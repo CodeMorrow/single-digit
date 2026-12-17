@@ -1,6 +1,6 @@
 # Single Digit: design
 
-The look and the rules for every screen. The color and type values live in `src/theme.ts` once the first screen needs them. Reference mockup: https://claude.ai/artifact/NeTyAQr4ThsYpLxf2XGq1m ("Screens" page, phone 390×844).
+The look and the rules for every screen. The color and type values live in `src/theme.ts` once the first screen needs them.
 
 ## Principles
 

@@ -69,7 +69,7 @@ Screens read with small hooks (`useRounds()`, `useCourse(id)`) that query on mou
 2. **Save (star or Download):** one Overpass query for every `golf=*` way, node **and relation**, plus every `leisure=golf_course` outline, in the course's bounding box padded by 100 m (`out geom`). Not `map_to_area`: way-derived area ids are gone since Overpass 0.7.57 and relation areas lag hours behind edits. Then pick what belongs to this course, on the phone:
    - **Outline** = the union of the course's merged polygons (outer rings minus inner rings).
    - **Holes first:** keep a `golf=hole` line when most of its length (over half) lies inside the outline.
-   - **Then the rest:** keep a green, tee, fairway, bunker or water feature if its centroid lies inside the outline **or within 30 m of a kept hole line** (greens and tees often sit just past a loose outline). Anything else is dropped, so a neighbour such as Miracle Hill's driving range stays out.
+   - **Then the rest:** keep a green, tee, fairway, bunker or water feature if its centroid lies inside the outline **or it comes within 30 m of a kept hole line** (any outline point within 30 m, or a hole's end inside it) (greens and tees often sit just past a loose outline). Anything else is dropped, so a neighbour such as Miracle Hill's driving range stays out.
    - **Slice 1 saves in one go:** one request, one parse, one transaction, one progress bar (fetching → reading → saving). A failure rolls back and the course simply isn't saved. Per-hole progress and resume ("Heights 7 of 18", `CourseSaveFail`) arrive with elevation, the first per-hole download: the geometry is already saved by then, so a stop mid-way keeps the map and yardages offline and only the remaining heights wait for signal (mock updated 2026-12-17 to say this).
    - Later slices add elevation profiles per hole (USGS EPQS points every ~10 yd along the hole line; Open-Meteo elevation outside the US) and the weather forecast.
 3. **Refresh (later slice; a note, not slice-1 code):** starred courses re-fetch geometry on Wi-Fi when older than 30 days (replacing it only on a good parse, see above); weather when there's signal and the copy is over 1 h old. Offline, the screen shows the last forecast with its time.
@@ -79,7 +79,7 @@ Screens read with small hooks (`useRounds()`, `useCourse(id)`) that query on mou
 
 Small functions on `[lon, lat]` arrays. Slice 1 needs only `distanceYd(a, b)` (haversine), `bearing(a, b)`, `pointInPolygon(p, poly)`, `greenForHoles` and `greenFCB` (all in `src/geo/geo.ts`); `lieAt`, `hazardReachCarry`, `sideOfLine`, `pointAlong` and `nearestHole` wait for the slices that use them.
 
-**Holes are keyed by an index we assign** (1…n in play order from `ref`, then loop), never by OSM `ref` alone: 27-hole courses and two-loop layouts repeat refs.
+**Holes are keyed by an index we assign** (1…n in play order), never by OSM `ref` alone: 27-hole courses and two-loop layouts repeat refs. Unique refs: sorted by ref, unnumbered holes last. Repeated refs: each loop is followed from a hole 1 to the next ref whose tee end is nearest this green end, loops in OSM id order.
 
 **`greenForHoles(holes, greens)`** (all holes at once, so "claimed" is known): a hole line can be drawn tee→green or green→tee, so first find which end is the green end: the last point (OSM draws hole lines tee→green), unless the first point is on a green and the last isn't (tees aren't used: often only partly mapped, and the next hole's tee sits beside this green; the 1b fixtures check the convention). Then pick the green: (1) the green containing that end; (2) else the nearest green whose `ref` matches the hole, within 100 m; (3) else the nearest green within 50 m of that end that no other hole has claimed (keeps practice greens and a neighbour's green out). A shared double green may serve two holes. No green found = **hole not mapped** for that hole. A course with greens but no hole lines (Field Club) shows "not mapped" with tap-the-green yards from a later slice; slice 1 doesn't guess hole numbers.
 
@@ -114,6 +114,8 @@ The map rotates with the hole: `camera.heading = bearing(tee, green)`, `pitch 0`
 - A self-hosted instance (or a small proxy with a cache) is the fix if the app gets real users; that comes with the later server.
 
 **Open-Meteo is free for non-commercial use only.** Fine for the owner's own app; it becomes a real limit if a server ever calls it for many users from one address (paid plan or another source then).
+
+Overpass can answer HTTP 200 with a `remark` and partial or no elements when a query times out: the parser treats that (and a missing `elements`) as an error, never as "no courses" or a short course. Only `type=multipolygon` relations are read as areas.
 
 Every fetch goes through one `fetchJson(url, {timeout})` helper that returns a typed error (`offline | busy | timeout | http | parse`) so screens can show the "When something fails" states. No GolfKit, ever.
 

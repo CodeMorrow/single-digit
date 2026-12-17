@@ -36,6 +36,7 @@ export const STALE_MS = 10_000;
 export const AWAY_M = 1609.344; // 1 mile
 
 const yd = (m: number) => Math.round(m / 0.9144);
+const usable = (poly: Polygon) => (poly[0]?.length ?? 0) >= 3;
 
 export function roundYards(args: {
   fix: Fix | null;
@@ -48,10 +49,12 @@ export function roundYards(args: {
   pin: Pin;
 }): RoundYards {
   const { fix, now, precise, outline, green, pin } = args;
-  if (!fix) return { kind: 'noFix' };
-  const outsideM = outline.length ? Math.min(...outline.map((poly) => distanceToPolygonM(fix.at, poly))) : 0;
+  if (!fix || !Number.isFinite(fix.at[0]) || !Number.isFinite(fix.at[1])) return { kind: 'noFix' };
+  // no usable outline means nothing to be away from: never away (parseCourse always gives one)
+  const rings = outline.filter(usable);
+  const outsideM = rings.length ? Math.min(...rings.map((poly) => distanceToPolygonM(fix.at, poly))) : 0;
   if (outsideM > AWAY_M) return { kind: 'away', miles: Math.round((outsideM / AWAY_M) * 10) / 10 };
-  if (!green) return { kind: 'notMapped' };
+  if (!green || !usable(green)) return { kind: 'notMapped' };
 
   const r = greenFCB(fix.at, green);
   const onGreen = r.front === undefined;
@@ -60,7 +63,8 @@ export function roundYards(args: {
   const center = Math.round(r.center);
   const toPin = onGreen ? center : pin === 'front' ? front! : pin === 'back' ? back! : center;
 
-  const known = fix.accuracyM !== null && fix.accuracyM >= 0;
+  const known = fix.accuracyM !== null && Number.isFinite(fix.accuracyM) && fix.accuracyM >= 0;
+  const age = now - fix.time;
   const weak = !precise || !known || fix.accuracyM! > WEAK_ACCURACY_M;
   return {
     kind: 'yards',
@@ -70,6 +74,7 @@ export function roundYards(args: {
     toPin,
     onGreen,
     ...(weak ? { weak: { plusMinusYd: known ? yd(fix.accuracyM!) : undefined } } : {}),
-    stale: now - fix.time > STALE_MS,
+    // a fix stamped a little in the future is clock skew, not old; a missing time is stale
+    stale: !Number.isFinite(age) || age > STALE_MS,
   };
 }

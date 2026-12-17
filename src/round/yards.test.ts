@@ -34,8 +34,9 @@ test('the picked pin sets the big number', () => {
 
 test('on the green: center only, whatever pin was picked', () => {
   const r = roundYards({ ...base, pin: 'back', fix: fix(2, 5) });
-  expect(r).toMatchObject({ kind: 'yards', onGreen: true, front: undefined, back: undefined });
-  if (r.kind === 'yards') expect(r.toPin).toBe(r.center);
+  expect(r.kind).toBe('yards');
+  expect(r).toMatchObject({ onGreen: true, front: undefined, back: undefined });
+  expect((r as { toPin: number; center: number }).toPin).toBe((r as { center: number }).center);
 });
 
 describe('weak GPS', () => {
@@ -75,4 +76,35 @@ describe('away from the course', () => {
 
 test('hole not mapped', () => {
   expect(roundYards({ ...base, green: undefined, fix: fix(0, -100) })).toEqual({ kind: 'notMapped' });
+});
+
+describe('odd input', () => {
+  test('12.001 m is weak; Infinity and NaN accuracy are unknown (no ± number)', () => {
+    expect(roundYards({ ...base, fix: fix(0, -100, 12.001) })).toMatchObject({ weak: { plusMinusYd: yd(12.001) } });
+    expect(roundYards({ ...base, fix: fix(0, -100, Infinity) })).toMatchObject({ weak: { plusMinusYd: undefined } });
+    expect(roundYards({ ...base, fix: fix(0, -100, NaN) })).toMatchObject({ weak: { plusMinusYd: undefined } });
+  });
+  test('a fix a little in the future is fresh; a missing time is stale', () => {
+    expect(roundYards({ ...base, fix: fix(0, -100, 5, -2000) })).toMatchObject({ stale: false });
+    expect(roundYards({ ...base, fix: { ...fix(0, -100), time: NaN } })).toMatchObject({ stale: true });
+  });
+  test('coordinates that are not numbers: no fix', () => {
+    expect(roundYards({ ...base, fix: { at: [NaN, 41.25], accuracyM: 5, time: NOW } })).toEqual({ kind: 'noFix' });
+  });
+  test('an empty or broken green: not mapped, not a crash', () => {
+    expect(roundYards({ ...base, green: [], fix: fix(0, -100) })).toEqual({ kind: 'notMapped' });
+    expect(roundYards({ ...base, green: [[]], fix: fix(0, -100) })).toEqual({ kind: 'notMapped' });
+  });
+  test('no usable outline: never away', () => {
+    expect(roundYards({ ...base, outline: [[[]]], fix: fix(0, 10_000) })).toMatchObject({ kind: 'yards' });
+  });
+  test('weak and stale together', () => {
+    expect(roundYards({ ...base, fix: fix(0, -100, 30, 60_000) })).toMatchObject({ weak: { plusMinusYd: yd(30) }, stale: true });
+  });
+});
+
+test('away starts just past one mile outside the outline', () => {
+  // the outline's top edge is at y = 400
+  expect(roundYards({ ...base, fix: fix(0, 400 + 1600) })).toMatchObject({ kind: 'yards' });
+  expect(roundYards({ ...base, fix: fix(0, 400 + 1620) })).toEqual({ kind: 'away', miles: 1 });
 });

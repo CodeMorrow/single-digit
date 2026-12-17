@@ -1,17 +1,22 @@
-import { FlatList, Pressable, StyleSheet, Text } from "react-native";
+import { useState } from "react";
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Link } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useSavedCourses } from "@/data/hooks";
+import { useSQLiteContext } from "expo-sqlite";
+import { usePlayingRound, useSavedCourses } from "@/data/hooks";
+import { endRound, type PlayingRound, roundIsOld } from "@/data/rounds";
 import { color } from "@/theme";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
-// Play. Slice 1: search and saved courses; the "You're at" and resume cards come with the round (step 4).
+// Play. Slice 1: resume card, search and saved courses. The "You're at" card comes later.
 export default function Play() {
   const { data: courses, error } = useSavedCourses();
+  const { data: playing } = usePlayingRound();
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <Text style={styles.title}>Play</Text>
+      {playing ? <ResumeCard round={playing} /> : null}
       <Link href="/search" asChild>
         <Pressable style={styles.search} accessibilityRole="button">
           <Text style={styles.searchText}>Search courses</Text>
@@ -38,7 +43,57 @@ export default function Play() {
   );
 }
 
+function ResumeCard({ round }: { round: PlayingRound }) {
+  const db = useSQLiteContext();
+  // read once when the card appears; Play is opened again often enough for a 12 h limit
+  const [now] = useState(Date.now);
+  const open = (
+    <Link href={{ pathname: "/round/[id]", params: { id: round.id } }} asChild>
+      <Pressable style={styles.resume} accessibilityRole="button">
+        <Text style={styles.resumeText}>Resume on hole {round.current_hole}</Text>
+        <Text style={styles.resumeSub}>{round.course_name} ›</Text>
+      </Pressable>
+    </Link>
+  );
+  if (!roundIsOld(round, now)) return open;
+  const started = new Date(round.started_at).toLocaleString([], {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return (
+    <View style={styles.card}>
+      <Text style={styles.rowName}>End this round?</Text>
+      <Text style={styles.muted}>
+        Your round at {round.course_name} started {started} and is still open.
+      </Text>
+      <Pressable style={styles.primary} onPress={() => endRound(db, round.id).catch((e: Error) => Alert.alert("The round couldn't be ended", e.message))} accessibilityRole="button">
+        <Text style={styles.resumeText}>End round</Text>
+      </Pressable>
+      {open}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  card: {
+    backgroundColor: color.card,
+    borderColor: color.line,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
+  primary: {
+    minHeight: 52,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: color.ink,
+  },
+  resume: { minHeight: 60, borderRadius: 14, padding: 14, justifyContent: "center", backgroundColor: color.green },
+  resumeText: { fontSize: 17, fontWeight: "700", color: "#FFFFFF" },
+  resumeSub: { fontSize: 14, color: "#FFFFFF" },
   screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20, gap: 14 },
   title: { fontSize: 28, fontWeight: "700", color: color.ink, marginTop: 8 },
   search: {

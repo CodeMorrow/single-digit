@@ -1,5 +1,32 @@
+import { useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
+import { SQLiteProvider } from "expo-sqlite";
+import { migrate } from "@/data/db";
 
 export default function RootLayout() {
-  return <Stack />;
+  const [error, setError] = useState<Error | null>(null);
+  // shortcut: no Export button yet (export.ts comes with its slice); add it here when it exists.
+  if (error) {
+    return (
+      <View style={styles.error}>
+        <Text style={styles.title}>Your data couldn&apos;t be opened</Text>
+        <Text>Nothing was deleted. Close the app and open it again; if this keeps happening, update the app.</Text>
+        <Text selectable style={styles.detail}>
+          {error.message}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <SQLiteProvider databaseName="single-digit.db" onInit={migrate} onError={setError}>
+      <Stack />
+    </SQLiteProvider>
+  );
 }
+
+const styles = StyleSheet.create({
+  error: { flex: 1, justifyContent: "center", padding: 24, gap: 12 },
+  title: { fontSize: 20, fontWeight: "600" },
+  detail: { color: "#666", fontSize: 12 },
+});

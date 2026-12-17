@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { SQLiteProvider } from "expo-sqlite";
 import { migrate } from "@/data/db";
+import { color } from "@/theme";
 
 export default function RootLayout() {
   const [error, setError] = useState<Error | null>(null);
@@ -20,7 +21,19 @@ export default function RootLayout() {
   }
   return (
     <SQLiteProvider databaseName="single-digit.db" onInit={migrate} onError={setError}>
-      <Stack />
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: color.paper },
+          headerShadowVisible: false,
+          headerTintColor: color.green,
+          headerTitleStyle: { color: color.ink },
+          contentStyle: { backgroundColor: color.paper },
+        }}
+      >
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="search" options={{ title: "Find a course", headerBackButtonDisplayMode: "minimal" }} />
+        <Stack.Screen name="course/[id]" options={{ title: "", headerBackTitle: "Play" }} />
+      </Stack>
     </SQLiteProvider>
   );
 }

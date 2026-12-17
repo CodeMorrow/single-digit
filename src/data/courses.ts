@@ -1,3 +1,4 @@
+import type { CourseGeo, CourseHit, OsmRef } from "../sources/osm";
 import { type Db, emitChange, newId, now } from "./db";
 
 export type CourseRef = {
@@ -15,9 +16,9 @@ export type CourseRef = {
 
 type NewCourseRef = Pick<CourseRef, "osm_type" | "osm_id" | "name" | "lat" | "lon">;
 
-// Saving a course creates its course_ref, or re-uses the one already there for that OSM id.
-// Insert-or-ignore then read, so a double tap on Save can't trip the unique index.
-export async function courseRefFor(db: Db, c: NewCourseRef): Promise<string> {
+// Insert-or-ignore then read, so a double tap on Save can't trip the unique index. Emits nothing:
+// callers emit after their transaction commits.
+async function insertCourseRef(db: Db, c: NewCourseRef): Promise<{ id: string; created: boolean }> {
   const t = now();
   const { changes } = await db.runAsync(
     `INSERT INTO course_ref (id, osm_type, osm_id, name, lat, lon, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -31,12 +32,89 @@ export async function courseRefFor(db: Db, c: NewCourseRef): Promise<string> {
     t,
     t,
   );
-  if (changes > 0) emitChange("course_ref");
   const row = await db.getFirstAsync<{ id: string }>(
     "SELECT id FROM course_ref WHERE osm_type = ? AND osm_id = ? AND deleted_at IS NULL",
     c.osm_type,
     c.osm_id,
   );
   if (!row) throw new Error(`course_ref missing after insert: ${c.osm_type} ${c.osm_id}`);
-  return row.id;
+  return { id: row.id, created: changes > 0 };
+}
+
+// Creates the course's course_ref, or re-uses the one already there for that OSM id.
+export async function courseRefFor(db: Db, c: NewCourseRef): Promise<string> {
+  const { id, created } = await insertCourseRef(db, c);
+  if (created) emitChange("course_ref");
+  return id;
+}
+
+/**
+ * A split course (several polygons) is keyed by its smallest OSM ref, so the same pieces always give the same key.
+ * shortcut: if mappers merge or split the pieces later, the key can change; refresh re-links by centroid (later slice).
+ */
+export function courseKey(refs: OsmRef[]): OsmRef {
+  return [...refs].sort((a, b) => a.osmType.localeCompare(b.osmType) || a.osmId - b.osmId)[0];
+}
+
+/** Writes a fetched course in one transaction: course_ref (created or re-used), course and course_geo. */
+export async function saveCourse(db: Db, hit: CourseHit, geo: CourseGeo): Promise<string> {
+  const key = courseKey(hit.refs);
+  const { tags, outline, ...features } = geo;
+  const cols = [JSON.stringify(tags), JSON.stringify(outline), JSON.stringify(hit.bounds)];
+  const featuresJson = JSON.stringify(features);
+  const bytes = [...cols, featuresJson].reduce((n, s) => n + s.length, 0);
+  const t = now();
+  let saved = { id: "", created: false };
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    saved = await insertCourseRef(txn, {
+      osm_type: key.osmType,
+      osm_id: key.osmId,
+      name: tags.name ?? hit.name ?? "Golf course",
+      lat: hit.center[1],
+      lon: hit.center[0],
+    });
+    await txn.runAsync(
+      `INSERT INTO course (course_ref_id, tags, outline, bbox, bytes, saved_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (course_ref_id) DO UPDATE SET tags = excluded.tags, outline = excluded.outline, bbox = excluded.bbox,
+         bytes = excluded.bytes, saved_at = excluded.saved_at`,
+      saved.id,
+      ...cols,
+      bytes,
+      t,
+    );
+    await txn.runAsync(
+      `INSERT INTO course_geo (course_ref_id, features, saved_at) VALUES (?, ?, ?)
+       ON CONFLICT (course_ref_id) DO UPDATE SET features = excluded.features, saved_at = excluded.saved_at`,
+      saved.id,
+      featuresJson,
+      t,
+    );
+  });
+  // After commit, so a screen re-querying on the event sees the new rows.
+  if (saved.created) emitChange("course_ref");
+  emitChange("course");
+  emitChange("course_geo");
+  return saved.id;
+}
+
+export type SavedCourse = Pick<CourseRef, "id" | "osm_type" | "osm_id" | "name"> & { bytes: number };
+
+export function savedCourses(db: Db): Promise<SavedCourse[]> {
+  return db.getAllAsync<SavedCourse>(
+    `SELECT r.id, r.osm_type, r.osm_id, r.name, c.bytes FROM course_ref r JOIN course c ON c.course_ref_id = r.id
+     WHERE r.deleted_at IS NULL ORDER BY r.name`,
+  );
+}
+
+export type CourseFeatures = Omit<CourseGeo, "tags" | "outline">;
+export type SavedCourseDetail = SavedCourse & { saved_at: string; features: CourseFeatures };
+
+export async function getCourse(db: Db, id: string): Promise<SavedCourseDetail | null> {
+  const row = await db.getFirstAsync<SavedCourse & { saved_at: string; features: string }>(
+    `SELECT r.id, r.osm_type, r.osm_id, r.name, c.bytes, c.saved_at, g.features FROM course_ref r
+     JOIN course c ON c.course_ref_id = r.id JOIN course_geo g ON g.course_ref_id = r.id
+     WHERE r.id = ? AND r.deleted_at IS NULL`,
+    id,
+  );
+  return row && { ...row, features: JSON.parse(row.features) };
 }

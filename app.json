@@ -33,7 +33,13 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Single Digit uses your location to find courses near you and to give yardages on the course."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

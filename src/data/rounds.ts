@@ -1,3 +1,4 @@
+import type { Pin } from "../round/yards";
 import { type Db, emitChange, newId, now } from "./db";
 
 export type Round = {
@@ -17,15 +18,19 @@ export type Round = {
   deleted_at: string | null;
 };
 
+export type PlayingRound = Round & { course_name: string };
+
 // Throws if a round is already playing (partial unique index round_one_playing).
-export async function teeOff(db: Db, courseRefId: string): Promise<string> {
+// pars = par per hole in play order, copied now so later edits don't change this round (null = unknown).
+export async function teeOff(db: Db, courseRefId: string, pars: (number | null)[] = []): Promise<string> {
   const id = newId();
   const t = now();
   await db.runAsync(
-    "INSERT INTO round (id, course_ref_id, status, started_at, created_at, updated_at) VALUES (?, ?, 'playing', ?, ?, ?)",
+    "INSERT INTO round (id, course_ref_id, status, started_at, pars, created_at, updated_at) VALUES (?, ?, 'playing', ?, ?, ?, ?)",
     id,
     courseRefId,
     t,
+    JSON.stringify(pars),
     t,
     t,
   );
@@ -33,9 +38,37 @@ export async function teeOff(db: Db, courseRefId: string): Promise<string> {
   return id;
 }
 
-export function playingRound(db: Db): Promise<Round | null> {
-  return db.getFirstAsync<Round>("SELECT * FROM round WHERE status = 'playing' AND deleted_at IS NULL");
+export function playingRound(db: Db): Promise<PlayingRound | null> {
+  return db.getFirstAsync<PlayingRound>(
+    `SELECT r.*, c.name AS course_name FROM round r JOIN course_ref c ON c.id = r.course_ref_id
+     WHERE r.status = 'playing' AND r.deleted_at IS NULL`,
+  );
 }
+
+/** A playing round this old asks "End this round?" on Play instead of resuming forever. */
+export const OLD_ROUND_MS = 12 * 3600_000;
+export const roundIsOld = (r: Pick<Round, "started_at">, nowMs: number) =>
+  nowMs - Date.parse(r.started_at) > OLD_ROUND_MS;
+
+// Writes to a playing round only, so a finished or deleted round can't be changed by a late tap.
+async function updatePlaying(db: Db, id: string, set: string, ...params: (string | number)[]): Promise<void> {
+  const t = now();
+  await db.runAsync(
+    `UPDATE round SET ${set}, updated_at = ? WHERE id = ? AND status = 'playing' AND deleted_at IS NULL`,
+    ...params,
+    t,
+    id,
+  );
+  emitChange("round");
+}
+
+export const setHole = (db: Db, id: string, hole: number) => updatePlaying(db, id, "current_hole = ?", hole);
+
+// json_set in SQL, so two quick taps on different holes can't overwrite each other.
+export const setPin = (db: Db, id: string, hole: number, pin: Pin) =>
+  updatePlaying(db, id, "pins = json_set(pins, ?, ?)", `$."${hole}"`, pin);
+
+export const endRound = (db: Db, id: string) => updatePlaying(db, id, "status = 'done', ended_at = ?", now());
 
 export function getRound(db: Db, id: string): Promise<Round | null> {
   return db.getFirstAsync<Round>("SELECT * FROM round WHERE id = ? AND deleted_at IS NULL", id);

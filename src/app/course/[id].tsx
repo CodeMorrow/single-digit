@@ -1,14 +1,23 @@
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
-import { useCourse } from "@/data/hooks";
+import { useState } from "react";
+import { ActionSheetIOS, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useSQLiteContext } from "expo-sqlite";
+import { removeCourse } from "@/data/courses";
+import { useCourse, usePlayingRound } from "@/data/hooks";
+import { teeOff } from "@/data/rounds";
 import { color } from "@/theme";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
-// Course. Slice 1 step 3: what was saved. Tee off arrives in step 4, Remove with it (blocked while a round plays).
+// Course. Slice 1: what was saved, Tee off (or Resume), Remove from phone (blocked while a round here plays).
 export default function Course() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const db = useSQLiteContext();
   const { data: course, error } = useCourse(id);
+  const { data: playing } = usePlayingRound();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
   if (error) return <Text style={[styles.body, styles.pad]}>This course couldn&apos;t be read: {error.message}</Text>;
   if (course === undefined) return null;
   if (course === null) return <Text style={[styles.body, styles.pad]}>This course isn&apos;t on the phone any more.</Text>;
@@ -22,19 +31,102 @@ export default function Course() {
         ? "Greens only: no hole lines mapped yet"
         : "Not mapped: no holes or greens in OpenStreetMap";
 
+  const openRound = (roundId: string) => router.push({ pathname: "/round/[id]", params: { id: roundId } });
+  const start = async () => {
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      openRound(
+        await teeOff(
+          db,
+          course.id,
+          holes.map((h) => h.par ?? null),
+        ),
+      );
+    } catch (e) {
+      // most likely a round opened elsewhere a moment ago: the button turns into Resume when the hook re-reads
+      setFailed(`The round couldn't start: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = () =>
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: `Remove ${course.name} from this phone?`,
+        message:
+          "The map and yardages for this course are deleted. Rounds played here stay. You can save it again from Search when you have signal.",
+        options: ["Remove from phone", "Keep it"],
+        cancelButtonIndex: 1,
+      },
+      async (i) => {
+        if (i !== 0) return;
+        try {
+          await removeCourse(db, course.id);
+          router.back();
+        } catch (e) {
+          setFailed(`The course couldn't be removed: ${(e as Error).message}`);
+        }
+      },
+    );
+
+  const playingHere = playing?.course_ref_id === course.id;
   return (
-    <ScrollView contentContainerStyle={styles.pad}>
-      <Text style={styles.title}>{course.name}</Text>
-      <View style={styles.card}>
-        <Text style={styles.body}>{coverage}</Text>
-        <Text style={styles.muted}>Saved · {mb(course.bytes)} · works without signal</Text>
-      </View>
-      <Text style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
-    </ScrollView>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.pad}>
+        <Text style={styles.title}>{course.name}</Text>
+        <View style={styles.card}>
+          <Text style={styles.body}>{coverage}</Text>
+          <Text style={styles.muted}>Saved · {mb(course.bytes)} · works without signal</Text>
+        </View>
+        {playingHere ? (
+          <Text style={styles.muted}>Remove from phone is off while a round on this course is open.</Text>
+        ) : (
+          <Pressable onPress={remove} style={styles.textButton} accessibilityRole="button">
+            <Text style={styles.link}>Remove from phone</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+      <SafeAreaView edges={["bottom"]} style={styles.footer}>
+        {failed ? <Text style={styles.muted}>{failed}</Text> : null}
+        {playing && !playingHere ? (
+          <Text style={styles.muted}>Your open round is at {playing.course_name}.</Text>
+        ) : null}
+        <Pressable
+          style={[styles.primary, busy && styles.busy]}
+          onPress={playing ? () => openRound(playing.id) : start}
+          disabled={busy || playing === undefined}
+          accessibilityRole="button"
+        >
+          <Text style={styles.primaryText}>{playing ? `Resume on hole ${playing.current_hole}` : "Tee off on 1"}</Text>
+        </Pressable>
+        <Text style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  footer: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    gap: 8,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+    backgroundColor: color.paper,
+  },
+  primary: {
+    minHeight: 56,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: color.ink,
+  },
+  primaryText: { fontSize: 17, fontWeight: "700", color: "#FFFFFF" },
+  busy: { opacity: 0.6 },
+  textButton: { minHeight: 44, justifyContent: "center" },
+  link: { fontSize: 15, fontWeight: "600", color: color.green },
   pad: { padding: 20, gap: 14 },
   title: { fontSize: 28, fontWeight: "700", color: color.ink },
   card: { backgroundColor: color.card, borderColor: color.line, borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },

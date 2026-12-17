@@ -42,6 +42,8 @@ export type CourseHit = {
 export type Hole = HoleLine & { index: number; par?: number; strokeIndex?: number; greenId?: string };
 
 export type CourseGeo = {
+  /** The course polygons' own OSM tags (name, holes, access...), merged. */
+  tags: Record<string, string>;
   outline: Polygon[];
   /** In play order (see playOrder): index 1…n. */
   holes: Hole[];
@@ -214,9 +216,8 @@ function playOrder(raw: RawHole[]): RawHole[] {
  */
 export function parseCourse(raw: unknown, refs: OsmRef[]): CourseGeo {
   const els = checkResponse(raw).elements;
-  const outline = els
-    .filter((el) => refs.some((r) => r.osmType === el.type && r.osmId === el.id))
-    .flatMap(polygonsOf);
+  const own = els.filter((el) => refs.some((r) => r.osmType === el.type && r.osmId === el.id));
+  const outline = own.flatMap(polygonsOf);
   if (outline.length === 0) throw new Error('course outline not found in the response, or not closed');
   const inCourse = (p: LonLat) => outline.some((poly) => pointInPolygon(p, poly));
 
@@ -247,6 +248,7 @@ export function parseCourse(raw: unknown, refs: OsmRef[]): CourseGeo {
   for (const h of holes) h.greenId = byHole.get(h.id)?.id;
 
   return {
+    tags: Object.assign({}, ...own.map((el) => el.tags ?? {})),
     outline,
     holes,
     greens,

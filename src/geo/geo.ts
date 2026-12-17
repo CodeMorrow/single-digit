@@ -93,6 +93,7 @@ export function centroid(poly: Polygon): LonLat {
   return [origin[0] + cx / (3 * a2) / kx, origin[1] + cy / (3 * a2) / ky];
 }
 
+/** greenFCB needs a green whose outline has at least 3 points (greenForHoles only returns such greens). */
 export type Fcb = { front?: number; center: number; back?: number };
 
 /**
@@ -143,13 +144,16 @@ function nearest(p: LonLat, fs: Feature[]): { f?: Feature; m: number } {
   return best;
 }
 
-/** Which end of a hole line is at the green: a line can be drawn tee→green or green→tee. */
-export function greenEnd(hole: HoleLine, greens: Feature[], tees: Feature[]): LonLat {
+/**
+ * Which end of a hole line is at the green. OSM draws hole lines tee→green, so the last point,
+ * unless the line was drawn backwards: first point on a green, last point not.
+ * Tees aren't used: they're often only partly mapped, and a next hole's tee sits beside this green.
+ */
+export function greenEnd(hole: HoleLine, greens: Feature[]): LonLat {
   const a = hole.line[0];
   const b = hole.line[hole.line.length - 1];
-  // near a green and far from a tee; a tee end often sits near the previous hole's green
-  const score = (p: LonLat) => nearest(p, greens).m - (tees.length ? nearest(p, tees).m : 0);
-  return score(a) < score(b) ? a : b; // a tie keeps the last point: most lines are drawn tee→green
+  const onGreen = (p: LonLat) => greens.some((g) => pointInPolygon(p, g.poly));
+  return onGreen(a) && !onGreen(b) ? a : b;
 }
 
 /** Ref matches only count this close to the green end: refs repeat on 27-hole and two-loop courses (Claude's number). */
@@ -164,11 +168,11 @@ const usable = (f: Feature) => f.poly.length > 0 && f.poly[0].length >= 3;
  * claimed yet. A shared green may serve two holes through (1) or (2). A hole with no entry,
  * or with no points, is "not mapped". Greens with fewer than 3 points are ignored.
  */
-export function greenForHoles(holes: HoleLine[], allGreens: Feature[], tees: Feature[]): Map<string, Feature> {
+export function greenForHoles(holes: HoleLine[], allGreens: Feature[]): Map<string, Feature> {
   const greens = allGreens.filter(usable);
   const out = new Map<string, Feature>();
   const ends = new Map<string, LonLat>();
-  for (const h of holes) if (h.line.length > 0) ends.set(h.id, greenEnd(h, greens, tees.filter(usable)));
+  for (const h of holes) if (h.line.length > 0) ends.set(h.id, greenEnd(h, greens));
   const open = () => holes.filter((h) => ends.has(h.id) && !out.has(h.id));
   const claimed = () => new Set([...out.values()].map((g) => g.id));
   for (const h of open()) {

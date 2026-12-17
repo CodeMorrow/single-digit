@@ -133,32 +133,37 @@ describe('greenFCB', () => {
 
 describe('greenForHoles', () => {
   const g = (id: string, cx: number, cy: number, ref?: string): Feature => ({ id, ref, poly: rect(cx, cy, 20, 20) });
-  const tee = (id: string, cx: number, cy: number): Feature => ({ id, poly: rect(cx, cy, 10, 10) });
 
   test('a line drawn green→tee still finds its green end', () => {
     const greens = [g('g1', 0, 300)];
     const hole = { id: 'h1', line: [at(0, 300), at(0, 0)] };
-    expect(greenEnd(hole, greens, [tee('t1', 0, 0)])).toEqual(at(0, 300));
-    expect(greenForHoles([hole], greens, []).get('h1')?.id).toBe('g1');
+    expect(greenEnd(hole, greens)).toEqual(at(0, 300));
+    expect(greenForHoles([hole], greens).get('h1')?.id).toBe('g1');
   });
 
-  test('both ends on greens: the end at a tee is the tee end', () => {
-    const greens = [g('g1', 0, 300), g('g0', 0, 0)];
-    const hole = { id: 'h1', line: [at(0, 0), at(0, 300)] };
-    expect(greenEnd(hole, greens, [tee('t1', 0, 2)])).toEqual(at(0, 300));
+  test('neither end on a green: the last point (OSM draws tee→green)', () => {
+    const hole = { id: 'h1', line: [at(0, 30), at(0, 280)] };
+    expect(greenEnd(hole, [g('prev', 0, 0), g('mine', 0, 300)])).toEqual(at(0, 280));
+  });
+
+  test("a next hole's tee beside this green doesn't flip the ends", () => {
+    // only the next hole's tee is mapped, 22 m from this green end
+    const greens = [g('prev', 0, 0), g('mine', 0, 300)];
+    const hole = { id: 'h2', line: [at(0, 30), at(0, 298)] };
+    expect(greenForHoles([hole], greens).get('h2')?.id).toBe('mine');
   });
 
   test('ref match when the line stops short of any green', () => {
     const greens = [g('g7', 0, 300, '7'), g('g8', 30, 260, '8')];
     const hole = { id: 'h7', ref: '7', line: [at(0, 0), at(0, 260)] };
-    expect(greenForHoles([hole], greens, []).get('h7')?.id).toBe('g7');
+    expect(greenForHoles([hole], greens).get('h7')?.id).toBe('g7');
   });
 
   test('nearest unclaimed: a claimed green and a far practice green are skipped', () => {
     const greens = [g('gA', 0, 300), g('gB', 40, 300), g('practice', 200, 300)];
     const h1 = { id: 'h1', line: [at(0, 0), at(0, 300)] }; // ends inside gA
     const h2 = { id: 'h2', line: [at(30, 0), at(25, 300)] }; // ends between gA (closer) and gB, in neither
-    const out = greenForHoles([h1, h2], greens, []);
+    const out = greenForHoles([h1, h2], greens);
     expect(out.get('h1')?.id).toBe('gA');
     expect(out.get('h2')?.id).toBe('gB');
   });
@@ -166,15 +171,15 @@ describe('greenForHoles', () => {
   test('a line that stops short: the tee end near the last green is not the green end', () => {
     const greens = [g('prev', 0, 0), g('mine', 0, 300)];
     const hole = { id: 'h2', line: [at(0, 30), at(0, 265)] }; // tee end 20 m from prev, green end 25 m from mine
-    expect(greenForHoles([hole], greens, [tee('t2', 0, 30)]).get('h2')?.id).toBe('mine');
+    expect(greenForHoles([hole], greens).get('h2')?.id).toBe('mine');
   });
 
   test('repeated refs: the nearest match wins, a far one does not count', () => {
     const near = g('near', 0, 330, '3');
     const far = g('far', 0, 1300, '3');
     const hole = { id: 'h3', ref: '3', line: [at(0, 0), at(0, 250)] }; // 70 m short of near
-    expect(greenForHoles([hole], [far, near], []).get('h3')?.id).toBe('near');
-    expect(greenForHoles([hole], [far], []).has('h3')).toBe(false);
+    expect(greenForHoles([hole], [far, near]).get('h3')?.id).toBe('near');
+    expect(greenForHoles([hole], [far]).has('h3')).toBe(false);
   });
 
   test('bad input is skipped, not thrown', () => {
@@ -182,14 +187,14 @@ describe('greenForHoles', () => {
       { id: 'empty', line: [] },
       { id: 'ok', line: [at(0, 0), at(0, 300)] },
     ];
-    const out = greenForHoles(holes, [{ id: 'broken', poly: [[]] }, g('g1', 0, 300)], []);
+    const out = greenForHoles(holes, [{ id: 'broken', poly: [[]] }, g('g1', 0, 300)]);
     expect(out.has('empty')).toBe(false);
     expect(out.get('ok')?.id).toBe('g1');
   });
 
   test('no green near the end: not mapped', () => {
     const hole = { id: 'h1', line: [at(0, 0), at(0, 300)] };
-    expect(greenForHoles([hole], [g('far', 0, 500)], []).has('h1')).toBe(false);
+    expect(greenForHoles([hole], [g('far', 0, 500)]).has('h1')).toBe(false);
   });
 
   test('a shared double green serves both holes', () => {
@@ -198,7 +203,7 @@ describe('greenForHoles', () => {
       { id: 'h1', line: [at(-20, 0), at(-20, 300)] },
       { id: 'h2', line: [at(20, 0), at(20, 300)] },
     ];
-    const out = greenForHoles(holes, [big], []);
+    const out = greenForHoles(holes, [big]);
     expect(out.get('h1')?.id).toBe('double');
     expect(out.get('h2')?.id).toBe('double');
   });

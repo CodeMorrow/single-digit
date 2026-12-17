@@ -2,11 +2,13 @@ import {
   bearing,
   centroid,
   distanceM,
+  distanceToLineM,
   distanceYd,
   greenEnd,
   greenFCB,
   greenForHoles,
   pointInPolygon,
+  shareInside,
   type Feature,
   type LonLat,
   type Polygon,
@@ -206,5 +208,21 @@ describe('greenForHoles', () => {
     const out = greenForHoles(holes, [big]);
     expect(out.get('h1')?.id).toBe('double');
     expect(out.get('h2')?.id).toBe('double');
+  });
+});
+
+describe('lines', () => {
+  test('distance to a line, including past its end', () => {
+    const line = [at(0, 0), at(0, 100)];
+    expect(distanceToLineM(at(30, 50), line)).toBeCloseTo(30, 1);
+    expect(distanceToLineM(at(0, 140), line)).toBeCloseTo(40, 1);
+    expect(distanceToLineM(at(3, 4), [at(0, 0)])).toBeCloseTo(5, 1);
+  });
+
+  test('share of a line inside polygons', () => {
+    const box = rect(0, 50, 40, 100); // covers y 0..100
+    expect(shareInside([at(0, 0), at(0, 100)], [box])).toBeCloseTo(1, 2);
+    expect(shareInside([at(0, 50), at(0, 150)], [box])).toBeCloseTo(0.5, 1);
+    expect(shareInside([at(100, 0), at(100, 100)], [box])).toBe(0);
   });
 });

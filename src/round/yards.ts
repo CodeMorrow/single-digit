@@ -154,3 +154,9 @@ export const hazardText = (h: HazardOnLine) =>
 export const hazardLabel = (h: HazardOnLine) =>
   `${h.kind === 'water' ? 'Water' : 'Bunker'} ${h.inTheWay ? 'in the way' : `on the ${h.side}`},` +
   ` reach ${Math.round(h.reachYd)} yards, carry ${Math.round(h.carryYd)} yards`;
+
+/** No automatic hole change this long after the golfer picks a hole by hand (Claude's number). */
+export const HAND_HOLD_MS = 120_000;
+
+/** Whether the round screen may call nextHoleAt: not within HAND_HOLD_MS of a hand pick. No hand pick yet (or a restart): yes. */
+export const canAutoChange = (now: number, lastHandAt?: number) => lastHandAt === undefined || now - lastHandAt >= HAND_HOLD_MS;

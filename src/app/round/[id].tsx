@@ -5,9 +5,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCourse, useRound } from "@/data/hooks";
 import { endRound, setHole, setPin } from "@/data/rounds";
+import { nextHoleAt } from "@/geo/geo";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
-import { type FcbPin, type Fix, type Pin, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, roundYards } from "@/round/yards";
+import { type FcbPin, type Fix, type Pin, canAutoChange, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const PINS: { pin: FcbPin; label: string }[] = [
@@ -58,6 +59,9 @@ export default function Round() {
 
   // One log line per new fix, with what the screen showed for it (this effect also runs on the 1 s tick).
   const logged = useRef<Fix | null>(null);
+  // the 2 min hold after a hand pick (memory only: no hold after a restart), and the hole an auto change already left
+  const lastHandAt = useRef<number>(undefined);
+  const autoFrom = useRef<number>(undefined);
   useEffect(() => {
     const f = gps.fix;
     if (!f || !yards || round?.status !== "playing" || f === logged.current) return;
@@ -81,7 +85,18 @@ export default function Round() {
       () => setLogError(undefined),
       (e: Error) => setLogError(e.message),
     );
-  }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, log, round?.status]);
+
+    // auto hole change, on good fixes only; autoFrom stops a second change before the round re-reads
+    if (!course || !round || yards.kind !== "yards" || yards.weak || yards.stale) return;
+    if (!canAutoChange(Date.now(), lastHandAt.current) || autoFrom.current === holeNo) return;
+    const to = nextHoleAt(f.at, holeNo, course.features.holes, course.features.tees, course.features.greens);
+    if (to === holeNo) return;
+    autoFrom.current = holeNo;
+    setHole(db, round.id, to).then(
+      () => log({ kind: "hole", from: holeNo, to, by: "auto", t: f.time }).catch((e: Error) => setLogError(e.message)),
+      saveFailedAlert,
+    );
+  }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, log, round, course, db]);
 
   if (roundError || courseError)
     return <Message text={`This round couldn't be read: ${(roundError ?? courseError)!.message}`} />;
@@ -97,7 +112,14 @@ export default function Round() {
       />
     );
 
-  const goTo = (n: number) => setHole(db, round.id, n).catch(saveFailedAlert);
+  const goTo = (n: number) => {
+    lastHandAt.current = Date.now();
+    autoFrom.current = undefined;
+    setHole(db, round.id, n).then(
+      () => log({ kind: "hole", from: holeNo, to: n, by: "hand", t: Date.now() }).catch((e: Error) => setLogError(e.message)),
+      saveFailedAlert,
+    );
+  };
   const pickHole = () =>
     ActionSheetIOS.showActionSheetWithOptions(
       {

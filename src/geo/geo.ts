@@ -340,3 +340,31 @@ export function pinPoint(you: LonLat | undefined, green: Polygon, pin: 'front' |
   const r = greenFCB(you, green);
   return pointAtYd(you, c, r[pin] ?? r.center);
 }
+
+/** The hole moves on within this of the next tee, and a next tee this close to the last green is hand-only (Claude's numbers). */
+export const NEXT_TEE_M = 25;
+
+/**
+ * The hole you're on after a good fix at `at`: the next hole when you're within NEXT_TEE_M of its tee end,
+ * or inside a tee polygon within NEXT_TEE_M of that end; otherwise `current`. Never backwards, never skips,
+ * never off the last hole. Off (stays `current`) when the next hole has no line, the current hole has no
+ * mapped green polygon, or the next tee end is within NEXT_TEE_M of the current green: those stay by hand.
+ */
+export function nextHoleAt(
+  at: LonLat,
+  current: number,
+  holes: (HoleLine & { index: number; greenId?: string })[],
+  tees: Feature[],
+  greens: Feature[],
+): number {
+  const i = holes.findIndex((h) => h.index === current);
+  const next = holes[i + 1];
+  const green = greens.find((g) => g.id === holes[i]?.greenId);
+  if (!next || next.line.length === 0 || !green) return current;
+  const tee = teeEnd(next, greens);
+  if (distanceToPolygonM(tee, green.poly) <= NEXT_TEE_M) return current;
+  const onTee =
+    distanceM(at, tee) <= NEXT_TEE_M ||
+    tees.some((t) => pointInPolygon(at, t.poly) && distanceToPolygonM(tee, t.poly) <= NEXT_TEE_M);
+  return onTee ? next.index : current;
+}

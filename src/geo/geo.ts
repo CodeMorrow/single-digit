@@ -6,7 +6,7 @@ export type Ring = LonLat[];
 export type Polygon = Ring[];
 
 const EARTH_M = 6371008.8; // mean radius
-const M_PER_YD = 0.9144;
+export const M_PER_YD = 0.9144;
 const rad = (d: number) => (d * Math.PI) / 180;
 
 export function distanceM(a: LonLat, b: LonLat): number {

@@ -4,9 +4,11 @@ import { Stack } from "expo-router";
 import { SQLiteProvider } from "expo-sqlite";
 import { migrate } from "@/data/db";
 import { color } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
 
 export default function RootLayout() {
   const [error, setError] = useState<Error | null>(null);
+  useAnnounce(error ? "Your data couldn't be opened. Nothing was deleted." : null);
   // shortcut: no Export button yet; add it here when export exists.
   if (error) {
     return (
@@ -32,7 +34,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="search" options={{ title: "Find a course", headerBackButtonDisplayMode: "minimal" }} />
-        <Stack.Screen name="course/[id]" options={{ title: "", headerBackTitle: "Play" }} />
+        <Stack.Screen name="course/[id]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         {/* Round mode is full screen; ✕ leaves it (design rules), so no swipe back into the course page */}
         <Stack.Screen name="round/[id]" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="round/[id]/map" options={{ headerShown: false }} />

@@ -30,6 +30,7 @@ export default function Round() {
   const { data: course, error: courseError } = useCourse(round?.course_ref_id ?? "");
   const gps = useFix();
   const [logError, setLogError] = useState<string>();
+  useAnnounce(logError ? "The fix log couldn't be written. Yards still work." : undefined);
   const log = useMemo(() => fixLog(id), [id]);
 
   const { holes, hole, holeNo, green, pin } = useHole(round, course);
@@ -195,7 +196,7 @@ export default function Round() {
         >
           <Text style={styles.icon}>✕</Text>
         </Pressable>
-        <View style={styles.titleRow}>
+        <View style={[styles.titleRow, styles.shrink]}>
           <Arrow
             label="Previous hole"
             glyph="‹"
@@ -204,12 +205,13 @@ export default function Round() {
           />
           <Pressable
             onPress={pickHole}
+            style={styles.shrink}
             disabled={!holes.length}
             accessibilityRole="button"
             accessibilityHint="Opens the hole picker"
           >
             <Text style={styles.title}>{holes.length ? `Hole ${holeNo}` : "Not mapped"}</Text>
-            <Text style={styles.sub}>{[par && `Par ${par}`, course.name].filter(Boolean).join(" · ")}</Text>
+            <Text style={styles.sub} numberOfLines={1}>{[par && `Par ${par}`, course.name].filter(Boolean).join(" · ")}</Text>
           </Pressable>
           <Arrow
             label="Next hole"
@@ -416,6 +418,8 @@ const styles = StyleSheet.create({
   pad: { padding: 20, gap: 14 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   titleRow: { flexDirection: "row", alignItems: "center" },
+  // a long course name gets cut with … so the › arrow stays on screen
+  shrink: { flexShrink: 1 },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   icon: { fontSize: 20, color: color.ink },
   arrow: { fontSize: 32, color: color.green },

@@ -8,6 +8,7 @@ import { fetchHeights } from "@/data/elevation";
 import { useSavedCourses } from "@/data/hooks";
 import { distanceM, type LonLat } from "@/geo/geo";
 import { FetchError } from "@/sources/fetchJson";
+import { failText } from "@/failText";
 import { findPlace } from "@/sources/nominatim";
 import { fetchCourse, searchCourses } from "@/sources/overpass";
 import type { CourseHit } from "@/sources/osm";
@@ -17,13 +18,6 @@ import { useAnnounce } from "@/useAnnounce";
 type Stage = "fetching" | "reading" | "saving";
 const STAGES: Stage[] = ["fetching", "reading", "saving"];
 const STAGE_TEXT: Record<Stage, string> = { fetching: "Getting the map…", reading: "Reading holes and greens…", saving: "Saving…" };
-
-function failText(e: unknown, what: string): string {
-  if (!(e instanceof FetchError)) return `${what} didn't work. Try again in a minute.`;
-  if (e.kind === "offline") return `No internet. ${what} needs signal; try again when you have it.`;
-  if (e.kind === "busy" || e.kind === "timeout") return "The map server is busy. Try again in a minute.";
-  return "The map server sent something unexpected. Try again later.";
-}
 
 const keyOf = (h: CourseHit) => {
   const k = courseKey(h.refs);
@@ -44,7 +38,15 @@ export default function Search() {
   const [hits, setHits] = useState<CourseHit[]>([]);
   const [status, setStatus] = useState<string | null>("Finding courses near you…");
   useAnnounce(status);
-  const [locationOff, setLocationOff] = useState(false);
+  // "off": no permission, Settings can fix it; "noFix": allowed but no position came (indoors, or GPS slow to start)
+  const [location, setLocation] = useState<"off" | "noFix" | null>(null);
+  const locationNote =
+    location === "off"
+      ? "Location is off, so courses near you can't be listed. Search by course or town instead."
+      : location === "noFix"
+        ? "Couldn't find where you are yet, so courses near you can't be listed. Search by course or town instead."
+        : null;
+  useAnnounce(locationNote);
   const [saving, setSaving] = useState<Record<string, Stage | { error: string }>>({});
   const [retry, setRetry] = useState<(() => void) | null>(null);
   const latest = useRef(0); // only the newest search may set the list
@@ -71,7 +73,11 @@ export default function Search() {
     (async () => {
       try {
         const { granted } = await Location.requestForegroundPermissionsAsync();
-        if (!granted) throw new Error("location permission not granted");
+        if (!granted) {
+          if (latest.current > 0) return; // a place search already started
+          setLocation("off");
+          return setStatus(null);
+        }
         const pos =
           (await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 })) ??
           (await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), timeout(FIX_TIMEOUT_MS)]));
@@ -80,7 +86,7 @@ export default function Search() {
         await searchAt(n, [pos.coords.longitude, pos.coords.latitude]);
       } catch {
         if (latest.current > 0) return; // a place search already started
-        setLocationOff(true);
+        setLocation("noFix");
         setStatus(null);
       }
     })();
@@ -125,7 +131,7 @@ export default function Search() {
       stage("saving");
       try {
         const id = await saveCourse(db, hit, geo);
-        // the map works offline now; heights follow hole by hole, and a stop shows as "Get the rest" on the Course screen
+        // the map works offline now; heights follow hole by hole, and a stop shows with its reason on the Course screen
         fetchHeights(db, id, geo).catch(() => {});
         router.push({ pathname: "/course/[id]", params: { id } });
         setSaving(({ [key]: _, ...rest }) => rest); // the Course screen covers the row; it shows Saved by then
@@ -154,12 +160,14 @@ export default function Search() {
         clearButtonMode="while-editing"
         accessibilityLabel="Search courses"
       />
-      {locationOff && (
+      {locationNote && (
         <View style={styles.note}>
-          <Text style={styles.body}>Location is off, so courses near you can&apos;t be listed. Search by course or town instead.</Text>
-          <Pressable style={styles.secondary} onPress={() => Linking.openSettings()} accessibilityRole="button">
-            <Text style={styles.secondaryText}>Open Settings</Text>
-          </Pressable>
+          <Text style={styles.body}>{locationNote}</Text>
+          {location === "off" && (
+            <Pressable style={styles.secondary} onPress={() => Linking.openSettings()} accessibilityRole="button">
+              <Text style={styles.secondaryText}>Open Settings</Text>
+            </Pressable>
+          )}
         </View>
       )}
       {status && <Text style={styles.muted}>{status}</Text>}

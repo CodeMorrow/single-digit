@@ -3,6 +3,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { type Db, type Table, onChange } from "./db";
 import { getCourse, savedCourses } from "./courses";
 import { greenTaps } from "./greenTaps";
+import { courseHeights, fetchingHeights } from "./elevation";
 import { withPlaceholderHoles } from "../sources/osm";
 import { getRound, playingRound } from "./rounds";
 
@@ -34,9 +35,12 @@ const COURSE_TABLES = ["course_ref", "course", "course_geo"] as const;
 
 export const useSavedCourses = () => useLive(savedCourses, COURSE_TABLES);
 
-const COURSE_AND_TAP_TABLES = [...COURSE_TABLES, "green_tap"] as const;
+const COURSE_AND_TAP_TABLES = [...COURSE_TABLES, "green_tap", "elevation"] as const;
 
-/** The saved course plus the golfer's green taps (`taps`, one per hole number at most); no hole lines gets placeholder holes. */
+/**
+ * The saved course plus the golfer's green taps (`taps`, one per hole number at most), its saved `heights` by hole id and
+ * whether they are `fetching`; no hole lines gets placeholder holes.
+ */
 export function useCourse(id: string) {
   const load = useCallback(
     async (db: Db) => {
@@ -44,7 +48,13 @@ export function useCourse(id: string) {
       if (!course) return course;
       const { features, tags } = course;
       const holes = withPlaceholderHoles(features.holes, features.greens, tags);
-      return { ...course, features: { ...features, holes }, taps: await greenTaps(db, id) };
+      return {
+        ...course,
+        features: { ...features, holes },
+        taps: await greenTaps(db, id),
+        heights: await courseHeights(db, id),
+        fetching: fetchingHeights(id),
+      };
     },
     [id],
   );

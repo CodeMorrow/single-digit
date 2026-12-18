@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import * as Location from "expo-location";
 import { useSQLiteContext } from "expo-sqlite";
 import { courseKey, saveCourse } from "@/data/courses";
+import { fetchHeights } from "@/data/elevation";
 import { useSavedCourses } from "@/data/hooks";
 import { distanceM, type LonLat } from "@/geo/geo";
 import { FetchError } from "@/sources/fetchJson";
@@ -119,6 +120,8 @@ export default function Search() {
       stage("saving");
       try {
         const id = await saveCourse(db, hit, geo);
+        // the map works offline now; heights follow hole by hole, and a stop shows as "Get the rest" on the Course screen
+        fetchHeights(db, id, geo).catch(() => {});
         router.push({ pathname: "/course/[id]", params: { id } });
         setSaving(({ [key]: _, ...rest }) => rest); // the Course screen covers the row; it shows Saved by then
       } catch {

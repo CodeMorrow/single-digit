@@ -340,9 +340,23 @@ test("a grid whose cells don't match its size writes nothing", async () => {
   const off = onChange((t) => seen.push(t));
   await expect(saveHeights(db, courseId, "way/1", { ...GRID, m: [1, 2, 3, 4, 5] })).rejects.toThrow("5 cells, not 3 × 2");
   await expect(saveHeights(db, courseId, "way/1", { ...GRID, m: [1, 2, 3, 4, 5, 6, 7] })).rejects.toThrow("7 cells, not 3 × 2");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 0.5, rows: 2, m: [1] })).rejects.toThrow("1 cells, not 0.5 × 2");
+  // each breaks one rule while the cell count still matches
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 1.5, rows: 4, m: [1, 2, 3, 4, 5, 6] })).rejects.toThrow("not 1.5 × 4");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 4, rows: 1.5, m: [1, 2, 3, 4, 5, 6] })).rejects.toThrow("not 4 × 1.5");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 0, rows: 5, m: [] })).rejects.toThrow("not 0 × 5");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 5, rows: 0, m: [] })).rejects.toThrow("not 5 × 0");
   off();
   expect(seen).toEqual([]);
   expect(await courseHeights(db, courseId)).toEqual(new Map());
+});
+
+test("a corrupt row reads as missing; the other holes still read", async () => {
+  const { db, raw, courseId } = await setup();
+  await saveHeights(db, courseId, "way/1", GRID);
+  await saveHeights(db, courseId, "way/2", GRID);
+  raw.exec("UPDATE elevation SET grid = '{not json' WHERE hole_id = 'way/2'");
+  expect([...(await courseHeights(db, courseId)).keys()]).toEqual(["way/1"]);
 });
 
 test("remove from phone deletes the course's heights, not another course's, and not while a round there plays", async () => {

@@ -4,7 +4,8 @@ import { type Db, emitChange, now } from "./db";
 /** Saves (or replaces) one hole's heights. Hole-by-hole, so a fetch that stops keeps the holes already done. */
 export async function saveHeights(db: Db, courseRefId: string, holeId: string, grid: HeightGrid): Promise<void> {
   const { origin, stepM, cols, rows, m } = grid;
-  if (m.length !== cols * rows) throw new Error(`Height grid has ${m.length} cells, not ${cols} × ${rows}`);
+  if (!(Number.isInteger(cols) && Number.isInteger(rows) && cols > 0 && rows > 0) || m.length !== cols * rows)
+    throw new Error(`Height grid has ${m.length} cells, not ${cols} × ${rows}`);
   await db.runAsync(
     `INSERT INTO elevation (course_ref_id, hole_id, grid, saved_at) VALUES (?, ?, ?, ?)
      ON CONFLICT (course_ref_id, hole_id) DO UPDATE SET grid = excluded.grid, saved_at = excluded.saved_at`,
@@ -22,5 +23,13 @@ export async function courseHeights(db: Db, courseRefId: string): Promise<Map<st
     "SELECT hole_id, grid FROM elevation WHERE course_ref_id = ?",
     courseRefId,
   );
-  return new Map(rows.map((r) => [r.hole_id, JSON.parse(r.grid) as HeightGrid]));
+  const out = new Map<string, HeightGrid>();
+  for (const r of rows) {
+    try {
+      out.set(r.hole_id, JSON.parse(r.grid));
+    } catch {
+      // a bad row reads as missing, so "Get the rest" fetches that hole again instead of the course losing every hole
+    }
+  }
+  return out;
 }

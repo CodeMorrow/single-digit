@@ -6,7 +6,7 @@ export type Ring = LonLat[];
 export type Polygon = Ring[];
 
 const EARTH_M = 6371008.8; // mean radius
-const M_PER_YD = 0.9144;
+export const M_PER_YD = 0.9144;
 const rad = (d: number) => (d * Math.PI) / 180;
 
 export function distanceM(a: LonLat, b: LonLat): number {
@@ -312,4 +312,31 @@ export function hazardsAlong(you: LonLat, pin: LonLat, hazards: HazardInput[]): 
     });
   }
   return out.sort((a, b) => a.reachYd - b.reachYd || (a.kind === b.kind ? 0 : a.kind === 'water' ? -1 : 1));
+}
+
+/** The end of a hole line that isn't the green end (see greenEnd). */
+export function teeEnd(hole: HoleLine, greens: Feature[]): LonLat {
+  const g = greenEnd(hole, greens);
+  return g === hole.line[0] ? hole.line[hole.line.length - 1] : hole.line[0];
+}
+
+/** The hole map's camera: the hole plays up the screen, tee and green both in view. */
+export function holeCamera(tee: LonLat, green: LonLat): { center: LonLat; heading: number; altitude: number } {
+  // shortcut: altitude = 2.2 × hole length (min 200 m) is a guess at MapKit's field of view; tune it on the phone.
+  return {
+    center: [(tee[0] + green[0]) / 2, (tee[1] + green[1]) / 2],
+    heading: bearing(tee, green),
+    altitude: Math.max(200, distanceM(tee, green) * 2.2),
+  };
+}
+
+/**
+ * Where today's front/center/back pin sits: on your line through the green's centroid, as greenFCB
+ * measures it. Without a fix, or on the green, the centroid.
+ */
+export function pinPoint(you: LonLat | undefined, green: Polygon, pin: 'front' | 'center' | 'back'): LonLat {
+  const c = centroid(green);
+  if (!you || pointInPolygon(you, green)) return c;
+  const r = greenFCB(you, green);
+  return pointAtYd(you, c, r[pin] ?? r.center);
 }

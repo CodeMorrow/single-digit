@@ -1,6 +1,6 @@
 import { greenFCB, teeEnd, type Feature, type LonLat, type Polygon } from '../geo/geo';
 import { parseCourse, parseSearch, type OverpassJson } from '../sources/osm';
-import { hazardText, hazardsInPlay, pointYards, roundYards, type Fix } from './yards';
+import { hazardLabel, hazardText, hazardsInPlay, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -148,6 +148,14 @@ describe('hazardsInPlay', () => {
   test('a point pin is used as stored', () => {
     // pin far left of the green: the line no longer passes the right-side bunker within 20 yd
     expect(hazardsInPlay(you, green, at(-200, 0), course)).toEqual([]);
+    // a pin on the green's right edge brings a bunker 27 m right of center into play (the center line misses it)
+    const wide = { bunkers: [sand('far right', rect(32, 0, 10, 10))], water: [] };
+    expect(hazardsInPlay(you, green, 'center', wide)).toEqual([]);
+    expect(hazardsInPlay(you, green, at(10, 0), wide).map((h) => h.id)).toEqual(['far right']);
+  });
+  test('the spoken label has words for the dots', () => {
+    const [h] = hazardsInPlay(you, green, 'center', course);
+    expect(hazardLabel(h)).toBe(`Bunker on the right, reach ${yd(135)} yards, carry ${yd(145)} yards`);
   });
   test('none on the green', () => {
     expect(hazardsInPlay(at(0, 5), green, 'center', course)).toEqual([]);

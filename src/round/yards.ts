@@ -129,3 +129,8 @@ export function hazardsInPlay(
 export const hazardText = (h: HazardOnLine) =>
   `${h.kind === 'water' ? 'Water' : 'Bunker'} ${h.inTheWay ? 'in the way' : h.side}` +
   ` · reach ${Math.round(h.reachYd)} · carry ${Math.round(h.carryYd)}`;
+
+/** What VoiceOver reads for hazardText: words for the dots and the units. */
+export const hazardLabel = (h: HazardOnLine) =>
+  `${h.kind === 'water' ? 'Water' : 'Bunker'} ${h.inTheWay ? 'in the way' : `on the ${h.side}`},` +
+  ` reach ${Math.round(h.reachYd)} yards, carry ${Math.round(h.carryYd)} yards`;

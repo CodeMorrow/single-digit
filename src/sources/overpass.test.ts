@@ -71,8 +71,8 @@ test('fetchJson types its failures', async () => {
   await expect(fetchJson('u', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'http' });
   fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => '<html>' });
   await expect(fetchJson('u', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'parse' });
-  fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => ' '.repeat(MAX_CHARS + 1) });
-  await expect(fetchJson('u', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'parse' });
+  fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => `"${'a'.repeat(MAX_CHARS)}"` }); // valid JSON, just too big
+  await expect(fetchJson('u', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'parse', message: expect.stringContaining('too big') });
   fetchMock.mockImplementationOnce(
     (_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted')))),
   );

@@ -108,3 +108,14 @@ test('away starts just past one mile outside the outline', () => {
   expect(roundYards({ ...base, fix: fix(0, 400 + 1600) })).toMatchObject({ kind: 'yards' });
   expect(roundYards({ ...base, fix: fix(0, 400 + 1620) })).toEqual({ kind: 'away', miles: 1 });
 });
+
+test('a tapped pin: the big number is the distance to it, F/C/B still from the green', () => {
+  const r = roundYards({ ...base, pin: at(5, 10), fix: fix(0, -100) });
+  expect(r).toMatchObject({ kind: 'yards', front: yd(85), center: yd(100), back: yd(115), onGreen: false });
+  expect((r as { toPin: number }).toPin).toBe(Math.round(Math.hypot(5, 110) / 0.9144));
+});
+
+test('a tapped pin on the green: still the distance to it, not the center', () => {
+  const r = roundYards({ ...base, pin: at(0, 12), fix: fix(0, -3) });
+  expect(r).toMatchObject({ onGreen: true, toPin: yd(15), center: yd(3) });
+});

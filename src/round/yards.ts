@@ -1,6 +1,6 @@
 // What the Round screen shows for one GPS fix. Pure: the screen only formats it.
 
-import { distanceToPolygonM, greenFCB, type LonLat, type Polygon } from '../geo/geo';
+import { distanceToPolygonM, distanceYd, greenFCB, type LonLat, type Polygon } from '../geo/geo';
 
 export type Fix = {
   at: LonLat;
@@ -10,7 +10,9 @@ export type Fix = {
   time: number;
 };
 
-export type Pin = 'front' | 'center' | 'back';
+export type FcbPin = 'front' | 'center' | 'back';
+/** Today's pin: picked as front/center/back, or a point tapped on the map. */
+export type Pin = FcbPin | LonLat;
 
 export type RoundYards =
   | { kind: 'noFix' }
@@ -21,7 +23,7 @@ export type RoundYards =
       front?: number;
       center: number;
       back?: number;
-      /** The big number: front, center or back as picked; center when you're on the green. */
+      /** The big number: front, center or back as picked (center on the green), or the distance to a tapped pin, on the green too. */
       toPin: number;
       onGreen: boolean;
       /** Set when the fix is weak: show the ± banner with this many yards (undefined when unknown). */
@@ -61,7 +63,15 @@ export function roundYards(args: {
   const front = r.front === undefined ? undefined : Math.round(r.front);
   const back = r.back === undefined ? undefined : Math.round(r.back);
   const center = Math.round(r.center);
-  const toPin = onGreen ? center : pin === 'front' ? front! : pin === 'back' ? back! : center;
+  const toPin = Array.isArray(pin)
+    ? Math.round(distanceYd(fix.at, pin))
+    : onGreen
+      ? center
+      : pin === 'front'
+        ? front!
+        : pin === 'back'
+          ? back!
+          : center;
 
   const known = fix.accuracyM !== null && Number.isFinite(fix.accuracyM) && fix.accuracyM >= 0;
   const age = now - fix.time;

@@ -166,7 +166,7 @@ export default function Round() {
         if (i !== 0) return;
         // leave first; deleteRound stops the fix log before deleting the file, so a late fix can't recreate it
         router.dismissTo("/");
-        deleteRound(db, round.id).catch((e: Error) => Alert.alert("That couldn't be deleted", `Open the round from Play and try again.\n\n${e.message}`));
+        deleteRound(db, round.id).catch((e: Error) => Alert.alert("That couldn't be deleted", `If the round is still on Play, open it and try again.\n\n${e.message}`));
       },
     );
   const addLaser = () =>
@@ -193,7 +193,8 @@ export default function Round() {
   const shareLog = async () => {
     const file = fixLogFile(round.id);
     if (!file.exists) return Alert.alert("No fixes logged yet", "The log starts with the first GPS fix on this round.");
-    await Share.share({ url: file.uri }).catch((e: Error) => setLogError(e.message));
+    // the log itself is fine here, so not the "couldn't be written" line
+    await Share.share({ url: file.uri }).catch((e: Error) => Alert.alert("The fix log couldn't be shared", `Try again.\n\n${e.message}`));
   };
 
   const openMap = () => router.push({ pathname: "/round/[id]/map", params: { id: round.id } });
@@ -360,9 +361,12 @@ export default function Round() {
 
       <View style={styles.footer}>
         {logError ? (
-          <Text style={styles.sub}>
-            The fix log couldn&apos;t be written. Yards still work. <Text style={styles.detail}>{logError}</Text>
-          </Text>
+          <>
+            <Text style={styles.sub}>The fix log couldn&apos;t be written. Yards still work.</Text>
+            <Text selectable style={[styles.detail, styles.center]}>
+              {logError}
+            </Text>
+          </>
         ) : null}
         <Pressable
           style={styles.primary}
@@ -510,5 +514,6 @@ const styles = StyleSheet.create({
   },
   secondaryText: { fontSize: 15, fontWeight: "600", color: color.green },
   detail: { fontSize: 12, color: color.muted },
+  center: { textAlign: "center" },
   attribution: { fontSize: 11, color: color.muted, textAlign: "center" },
 });

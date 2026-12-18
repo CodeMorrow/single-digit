@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: color.ink,
   },
-  primaryText: { fontSize: 17, fontWeight: "700", color: "#FFFFFF" },
+  primaryText: { fontSize: 17, fontWeight: "700", color: color.onInk },
   busy: { opacity: 0.6 },
   textButton: { minHeight: 44, justifyContent: "center" },
   link: { fontSize: 15, fontWeight: "600", color: color.green },

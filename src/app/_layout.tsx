@@ -12,7 +12,7 @@ export default function RootLayout() {
     return (
       <View style={styles.error}>
         <Text style={styles.title}>Your data couldn&apos;t be opened</Text>
-        <Text>Nothing was deleted. Close the app and open it again; if this keeps happening, update the app.</Text>
+        <Text style={styles.body}>Nothing was deleted. Close the app and open it again; if this keeps happening, update the app.</Text>
         <Text selectable style={styles.detail}>
           {error.message}
         </Text>
@@ -42,7 +42,8 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  error: { flex: 1, justifyContent: "center", padding: 24, gap: 12 },
-  title: { fontSize: 20, fontWeight: "600" },
-  detail: { color: "#666", fontSize: 12 },
+  error: { flex: 1, justifyContent: "center", padding: 24, gap: 12, backgroundColor: color.paper },
+  title: { fontSize: 20, fontWeight: "600", color: color.ink },
+  body: { color: color.ink },
+  detail: { color: color.muted, fontSize: 12 },
 });

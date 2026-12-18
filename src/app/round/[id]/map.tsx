@@ -119,7 +119,7 @@ export default function HoleMap() {
         {pinAt ? (
           <>
             {RINGS_YD.map((r) => (
-              <Circle key={r} center={latLng(pinAt)} radius={r * M_PER_YD} strokeColor="#FFFFFF" strokeWidth={1.5} />
+              <Circle key={r} center={latLng(pinAt)} radius={r * M_PER_YD} strokeColor={color.onMap} strokeWidth={1.5} />
             ))}
             {toward
               ? RINGS_YD.map((r) => (
@@ -230,8 +230,8 @@ const styles = StyleSheet.create({
   pillOn: { borderWidth: 2, borderColor: color.green },
   shrink: { flexShrink: 1 },
   pillText: { fontSize: 15, fontWeight: "600", color: color.ink },
-  ringLabel: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: "#15171A" },
-  ringText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },
+  ringLabel: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: color.mapLabel },
+  ringText: { fontSize: 12, fontWeight: "700", color: color.onMap },
   panel: {
     position: "absolute",
     left: 0,
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   },
   note: { fontSize: 15, color: color.ink },
   hit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: "#FFFFFF", backgroundColor: color.flag },
+  dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: color.onMap, backgroundColor: color.flag },
   measured: { fontSize: 20, fontWeight: "700", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
   hint: { fontSize: 13, color: color.muted, textAlign: "center" },
   body: { fontSize: 15, color: color.ink, textAlign: "center" },

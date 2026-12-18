@@ -12,6 +12,14 @@ export const light = {
   noteBorder: "#E8D9A8",
   done: "#E7F0EA",
   map: "#2E4630",
+  // text on solid green and flag fills (resume card, selected chip, plays-like card). Dark keeps white because those
+  // fills keep their light values; screens still fill with `green`/`flag`, so dark needs fill tokens (dark-theme work).
+  onGreen: "#FFFFFF",
+  // text on the primary button
+  onInk: "#FFFFFF",
+  // the satellite map's rings, labels and marks: same in both themes
+  onMap: "#FFFFFF",
+  mapLabel: "#15171A",
 };
 
 // Text values; solid green and flag fills keep the light values (design rules › Dark theme).
@@ -29,6 +37,11 @@ export const dark: typeof light = {
   done: "#16281D",
   // the map placeholder and its label pills don't change in dark (design rules)
   map: "#2E4630",
+  onGreen: "#FFFFFF",
+  // the primary button turns light in dark (#ECEBE4 fill), so its text is dark
+  onInk: "#15171A",
+  onMap: "#FFFFFF",
+  mapLabel: "#15171A",
 };
 
 // shortcut: light only (design rules); follow the phone's setting when dark is added.

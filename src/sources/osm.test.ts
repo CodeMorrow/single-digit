@@ -12,9 +12,9 @@ const hit = (name: string) => {
 const way = (osmId: number): OsmRef => ({ osmType: 'way', osmId });
 
 describe('queries', () => {
-  test('search asks for courses with their boxes', () => {
-    expect(searchQuery([-95.9345, 41.2565], 40000)).toBe(
-      '[out:json][timeout:50];nwr["leisure"="golf_course"](around:40000,41.2565,-95.9345);out tags bb;',
+  test('search asks for courses with their boxes, around a centre rounded to about 1 km', () => {
+    expect(searchQuery([-95.93456, 41.25649], 40000)).toBe(
+      '[out:json][timeout:50];nwr["leisure"="golf_course"](around:40000,41.26,-95.93);out tags bb;',
     );
   });
   test('save pads the box by about 100 m on every side', () => {

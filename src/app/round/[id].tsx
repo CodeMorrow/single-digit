@@ -243,6 +243,13 @@ export default function Round() {
 
       <View style={styles.footer}>
         {logError ? <Text style={styles.sub}>The fix log couldn&apos;t be written: {logError}</Text> : null}
+        <Pressable
+          style={styles.primary}
+          onPress={() => router.push({ pathname: "/round/[id]/map", params: { id: round.id } })}
+          accessibilityRole="button"
+        >
+          <Text style={styles.primaryText}>Map</Text>
+        </Pressable>
         <View style={styles.footerRow}>
           <Pressable style={styles.secondary} onPress={addLaser} accessibilityRole="button">
             <Text style={styles.secondaryText}>Add laser reading</Text>

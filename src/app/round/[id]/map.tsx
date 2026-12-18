@@ -38,7 +38,7 @@ export default function HoleMap() {
   const pin = pins[holeNo] ?? "center";
   const you = gps.fix?.at;
 
-  // a course with no hole lines (step 8) gets a north-up view of the whole course for now
+  // a course with no hole lines gets a north-up view of the whole course
   const cam =
     hole && hole.line.length
       ? holeCamera(teeEnd(hole, greens), greenEnd(hole, greens))

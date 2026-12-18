@@ -9,7 +9,7 @@ import { color } from "@/theme";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
-// Play. Slice 1: resume card, search and saved courses. The "You're at" card comes later.
+// Play: resume card, search and saved courses.
 export default function Play() {
   const { data: courses, error } = useSavedCourses();
   const { data: playing } = usePlayingRound();

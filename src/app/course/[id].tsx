@@ -10,7 +10,7 @@ import { color } from "@/theme";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
-// Course. Slice 1: what was saved, Tee off (or Resume), Remove from phone (blocked while a round here plays).
+// Course: what was saved, Tee off (or Resume), Remove from phone (blocked while a round here plays).
 export default function Course() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useSQLiteContext();

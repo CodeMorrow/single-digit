@@ -7,7 +7,7 @@ import { color } from "@/theme";
 
 export default function RootLayout() {
   const [error, setError] = useState<Error | null>(null);
-  // shortcut: no Export button yet (export.ts comes with its slice); add it here when it exists.
+  // shortcut: no Export button yet; add it here when export exists.
   if (error) {
     return (
       <View style={styles.error}>

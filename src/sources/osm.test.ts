@@ -1,5 +1,5 @@
 import { centroid, distanceToLineM, distanceYd, greenFCB, pointInPolygon, type LonLat } from '../geo/geo';
-import { checkResponse, parseCourse, parseSearch, saveQuery, searchQuery, type OsmElement, type OsmRef, type OverpassJson } from './osm';
+import { checkResponse, parseCourse, withPlaceholderHoles, parseSearch, saveQuery, searchQuery, type OsmElement, type OsmRef, type OverpassJson } from './osm';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest loads the JSON fixtures; fs would need @types/node
 const fixture = (name: string): OverpassJson => require(`../../test/fixtures/osm/${name}.json`);
@@ -256,5 +256,21 @@ describe('parseCourse, made up', () => {
     ];
     const geo = parseCourse(json(els), [way(1)]);
     expect(geo.holes.map((h) => h.id)).toEqual(['way/12', 'way/11', 'way/10']);
+  });
+});
+
+describe('withPlaceholderHoles', () => {
+  const greens = [{ id: 'g', poly: [[[0, 0], [1, 0], [1, 1], [0, 0]]] as LonLat[][] }];
+  test("n holes from OSM's holes tag, else 18", () => {
+    expect(withPlaceholderHoles([], greens, { holes: '9' }).map((h) => h.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(withPlaceholderHoles([], greens, { holes: '27' })).toHaveLength(27);
+    expect(withPlaceholderHoles([], greens, { holes: '72' })).toHaveLength(72);
+    for (const holes of ['', '0', '-9', '9;18', '9.5', 'nine', '73', '100000']) expect(withPlaceholderHoles([], greens, { holes })).toHaveLength(18);
+    expect(withPlaceholderHoles([], greens, {})[17]).toEqual({ id: 'placeholder-18', index: 18, line: [] });
+  });
+  test('holes with lines, or no greens at all, are left as they are', () => {
+    const holes = [{ id: 'h', index: 1, line: [[0, 0], [1, 1]] as LonLat[] }];
+    expect(withPlaceholderHoles(holes, greens, { holes: '9' })).toBe(holes);
+    expect(withPlaceholderHoles([], [], { holes: '9' })).toEqual([]);
   });
 });

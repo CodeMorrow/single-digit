@@ -110,13 +110,14 @@ export function savedCourses(db: Db): Promise<SavedCourse[]> {
 export type CourseFeatures = Omit<CourseGeo, "tags" | "outline">;
 export type SavedCourseDetail = SavedCourse & {
   saved_at: string;
+  tags: Record<string, string>;
   outline: Polygon[];
   features: CourseFeatures;
 };
 
 export async function getCourse(db: Db, id: string): Promise<SavedCourseDetail | null> {
-  const row = await db.getFirstAsync<SavedCourse & { saved_at: string; outline: string | null; features: string }>(
-    `SELECT r.id, r.osm_type, r.osm_id, r.name, c.bytes, c.saved_at, c.outline, g.features FROM course_ref r
+  const row = await db.getFirstAsync<SavedCourse & { saved_at: string; tags: string | null; outline: string | null; features: string }>(
+    `SELECT r.id, r.osm_type, r.osm_id, r.name, c.bytes, c.saved_at, c.tags, c.outline, g.features FROM course_ref r
      JOIN course c ON c.course_ref_id = r.id JOIN course_geo g ON g.course_ref_id = r.id
      WHERE r.id = ? AND r.deleted_at IS NULL`,
     id,
@@ -124,6 +125,7 @@ export async function getCourse(db: Db, id: string): Promise<SavedCourseDetail |
   return (
     row && {
       ...row,
+      tags: row.tags ? JSON.parse(row.tags) : {},
       outline: row.outline ? JSON.parse(row.outline) : [],
       features: JSON.parse(row.features),
     }

@@ -1,5 +1,5 @@
-import { greenFCB, teeEnd, type Feature, type LonLat, type Polygon } from '../geo/geo';
-import { parseCourse, parseSearch, type OverpassJson } from '../sources/osm';
+import { centroid, greenFCB, teeEnd, type Feature, type LonLat, type Polygon } from '../geo/geo';
+import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
 import { hazardLabel, hazardText, hazardsInPlay, holeGreen, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
@@ -211,5 +211,37 @@ describe('a green from the golfer\'s tap', () => {
   test('hazards on a tap-only green run to the tap', () => {
     const course = { bunkers: [{ id: 'b', poly: rect(5, 150, 10, 10) }], water: [] };
     expect(hazardsInPlay(at(5, 0), tap, 'front', course).map((h) => h.id)).toEqual(['b']);
+  });
+});
+
+describe('Field Club: greens, no hole lines', () => {
+  const raw: OverpassJson = require('../../test/fixtures/osm/field-club.json');
+  const refs = parseSearch(raw).filter((h) => h.name?.startsWith('Field Club')).flatMap((h) => h.refs);
+  const geo = parseCourse(raw, refs);
+
+  test('18 placeholder holes (no holes tag in OSM, so 18 is the default), all not mapped, pars unknown', () => {
+    const holes = withPlaceholderHoles(geo.holes, geo.greens, geo.tags);
+    expect(geo.tags.holes).toBeUndefined();
+    expect(holes.map((h) => h.index)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
+    for (const h of holes) {
+      expect(h.line).toEqual([]);
+      expect(h.greenId).toBeUndefined();
+      expect(h.par).toBeUndefined();
+      expect(holeGreen(h.greenId, geo.greens)).toBeUndefined();
+    }
+  });
+
+  test('a tap inside a mapped green gives front, center and back', () => {
+    const [g1, g2] = geo.greens.map((g) => g.poly);
+    const g = holeGreen(undefined, geo.greens, centroid(g1));
+    expect(g).toBe(g1);
+    const you = centroid(g2); // standing on another green, inside the course
+    const fcb = greenFCB(you, g1);
+    const fix: Fix = { at: you, accuracyM: 5, time: NOW - 1000 };
+    expect(roundYards({ ...base, outline: geo.outline, green: g, fix })).toMatchObject({
+      kind: 'yards', front: Math.round(fcb.front!), center: Math.round(fcb.center), back: Math.round(fcb.back!), onGreen: false, source: 'polygon',
+    });
+    expect(fcb.front).toBeLessThan(fcb.center);
+    expect(fcb.center).toBeLessThan(fcb.back!);
   });
 });

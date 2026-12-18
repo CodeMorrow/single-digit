@@ -68,9 +68,11 @@ export type CourseGeo = {
 };
 
 const M_PER_DEG_LAT = 111195;
-/** Search: courses only, with their bounding boxes (`bb` and `center` can't both be asked for). */
+/** Search: courses only, with their bounding boxes (`bb` and `center` can't both be asked for).
+ * The centre is rounded to 0.01° (about 1 km) so the server isn't told where you stand; results are sorted on the phone. */
 export function searchQuery(center: LonLat, radiusM: number): string {
-  return `[out:json][timeout:50];nwr["leisure"="golf_course"](around:${Math.round(radiusM)},${center[1]},${center[0]});out tags bb;`;
+  const [lon, lat] = center.map((v) => v.toFixed(2));
+  return `[out:json][timeout:50];nwr["leisure"="golf_course"](around:${Math.round(radiusM)},${lat},${lon});out tags bb;`;
 }
 
 /** Save: every golf feature and course outline in the course's box padded by padM. */

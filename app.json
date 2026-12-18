@@ -38,7 +38,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Single Digit uses your location to find courses near you and to give yardages on the course."
+          "locationWhenInUsePermission": "Single Digit uses your location to find courses near you and to give yardages on the course.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
         }
       ]
     ],

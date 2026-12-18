@@ -8,7 +8,7 @@ export type Db = Pick<
   "execAsync" | "getFirstAsync" | "getAllAsync" | "runAsync" | "withExclusiveTransactionAsync"
 >;
 
-export type Table = "course_ref" | "course" | "course_geo" | "round" | "setting" | "green_tap";
+export type Table = "course_ref" | "course" | "course_geo" | "round" | "setting" | "green_tap" | "elevation";
 
 export const newId = (): string => randomUUID();
 export const now = (): string => new Date().toISOString();

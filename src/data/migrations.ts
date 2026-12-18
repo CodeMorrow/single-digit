@@ -1,6 +1,6 @@
 // Numbered migrations, forward only. migrations[0] is version 1. Never edit one that has shipped; add a new one.
 // Golfer tables carry UUID id, created_at/updated_at (UTC ISO) and deleted_at (soft delete).
-// Cache tables (course, course_geo) are refetchable and wiped with a hard DELETE, so they keep only saved_at.
+// Cache tables (course, course_geo, elevation) are refetchable and wiped with a hard DELETE, so they keep only saved_at.
 export const migrations: string[][] = [
   [
     `CREATE TABLE course_ref (
@@ -67,5 +67,15 @@ export const migrations: string[][] = [
       deleted_at TEXT
     )`,
     `CREATE UNIQUE INDEX green_tap_hole ON green_tap (course_ref_id, hole_index) WHERE deleted_at IS NULL`,
+  ],
+  [
+    // Cache: ground heights per hole (a HeightGrid as JSON), keyed by the OSM hole id so a renumbered refresh still finds it.
+    `CREATE TABLE elevation (
+      course_ref_id TEXT NOT NULL REFERENCES course_ref (id),
+      hole_id TEXT NOT NULL,
+      grid TEXT NOT NULL,
+      saved_at TEXT NOT NULL,
+      PRIMARY KEY (course_ref_id, hole_id)
+    )`,
   ],
 ];

@@ -1,10 +1,12 @@
 /// <reference types="node" />
+import { heightGridPoints } from "../geo/geo";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { type Db, migrate, onChange } from "./db";
 import { migrations } from "./migrations";
 import { courseRefFor, getCourse, PLAYING_HERE, removeCourse, saveCourse, savedCourses } from "./courses";
 import { parseCourse, parseSearch } from "../sources/osm";
 import { greenTaps, setGreenTap } from "./greenTaps";
+import { courseHeights, fetchHeights, fetchingHeights, holesWithoutHeights, saveHeights } from "./elevation";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -236,6 +238,17 @@ test("deleting a round deletes its fix log, and only its own", async () => {
   await expect(deleteRound(db, "no-log")).resolves.toBeUndefined();
 });
 
+test("a version 2 database gains the elevation table and keeps its green taps", async () => {
+  const { db } = memoryDb();
+  await migrate(db, migrations.slice(0, 2));
+  const courseId = await courseRefFor(db, miracleHill);
+  await setGreenTap(db, courseId, 1, [-96.1, 41.29]);
+  await expect(courseHeights(db, courseId)).rejects.toThrow(/no such table/);
+  await migrate(db);
+  expect(await greenTaps(db, courseId)).toEqual([{ hole: 1, at: [-96.1, 41.29] }]);
+  expect(await courseHeights(db, courseId)).toEqual(new Map());
+});
+
 test("an older database upgrades in place and keeps its rows", async () => {
   const { db, raw } = memoryDb();
   await migrate(db, migrations.slice(0, 1));
@@ -295,4 +308,166 @@ test("green taps survive removing the course from the phone", async () => {
   await removeCourse(db, id);
   expect(await saveCourse(db, miracleHit, miracleGeo)).toBe(id);
   expect(await greenTaps(db, id)).toEqual([{ hole: 1, at: [-96.1, 41.29] }]);
+});
+
+// 3 columns × 2 rows, so a swap of the two shows
+const GRID = { origin: [-96.1, 41.27] as [number, number], stepM: 10, cols: 3, rows: 2, m: [318.2, null, 317.8, 319, 320, null] };
+
+test("heights save per hole, read back by OSM hole id with their nulls, and a re-save replaces them", async () => {
+  const { db, raw, courseId } = await setup();
+  const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  const seen: [string, boolean][] = [];
+  const off = onChange((t) => seen.push([t, inTransaction]));
+  await saveHeights(db, courseId, "way/1", GRID);
+  await saveHeights(db, courseId, "way/2", { ...GRID, m: [1, 2, 3, 4, 5, 6] });
+  await saveHeights(db, other, "way/1", { ...GRID, m: [5, 6, 7, 8, 9, 10] });
+  raw.exec("UPDATE elevation SET saved_at = '2026-01-01T00:00:00.000Z'");
+  await saveHeights(db, courseId, "way/1", { ...GRID, m: [null, null, null, 300, null, null] });
+  off();
+  expect(seen).toEqual(Array(4).fill(["elevation", false]));
+  const mine = await courseHeights(db, courseId);
+  expect([...mine.keys()].sort()).toEqual(["way/1", "way/2"]);
+  expect(mine.get("way/1")).toEqual({ ...GRID, m: [null, null, null, 300, null, null] });
+  expect(mine.get("way/2")).toEqual({ ...GRID, m: [1, 2, 3, 4, 5, 6] });
+  expect((await courseHeights(db, other)).get("way/1")?.m).toEqual([5, 6, 7, 8, 9, 10]);
+  expect(raw.prepare("SELECT count(*) AS n FROM elevation").get()).toEqual({ n: 3 });
+  const row = raw.prepare("SELECT saved_at FROM elevation WHERE hole_id = 'way/1' AND course_ref_id = ?").get(courseId) as { saved_at: string };
+  expect(Date.parse(row.saved_at)).toBeGreaterThan(Date.now() - 60_000); // the re-save moved it on
+});
+
+test("a grid whose cells don't match its size writes nothing", async () => {
+  const { db, courseId } = await setup();
+  const seen: string[] = [];
+  const off = onChange((t) => seen.push(t));
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, m: [1, 2, 3, 4, 5] })).rejects.toThrow("5 cells, not 3 × 2");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, m: [1, 2, 3, 4, 5, 6, 7] })).rejects.toThrow("7 cells, not 3 × 2");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 0.5, rows: 2, m: [1] })).rejects.toThrow("1 cells, not 0.5 × 2");
+  // each breaks one rule while the cell count still matches
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 1.5, rows: 4, m: [1, 2, 3, 4, 5, 6] })).rejects.toThrow("not 1.5 × 4");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 4, rows: 1.5, m: [1, 2, 3, 4, 5, 6] })).rejects.toThrow("not 4 × 1.5");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 0, rows: 5, m: [] })).rejects.toThrow("not 0 × 5");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, cols: 5, rows: 0, m: [] })).rejects.toThrow("not 5 × 0");
+  off();
+  expect(seen).toEqual([]);
+  expect(await courseHeights(db, courseId)).toEqual(new Map());
+});
+
+test("a corrupt row reads as missing; the other holes still read", async () => {
+  const { db, raw, courseId } = await setup();
+  await saveHeights(db, courseId, "way/1", GRID);
+  await saveHeights(db, courseId, "way/2", GRID);
+  raw.exec("UPDATE elevation SET grid = '{not json' WHERE hole_id = 'way/2'");
+  expect([...(await courseHeights(db, courseId)).keys()]).toEqual(["way/1"]);
+});
+
+test("remove from phone deletes the course's heights, not another course's, and not while a round there plays", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  await saveHeights(db, id, "way/1", GRID);
+  await saveHeights(db, other, "way/1", GRID);
+  const round = await teeOff(db, id);
+  await expect(removeCourse(db, id)).rejects.toThrow(PLAYING_HERE);
+  expect((await courseHeights(db, id)).size).toBe(1);
+  await endRound(db, round);
+  const seen: string[] = [];
+  const off = onChange((t) => seen.push(t));
+  await removeCourse(db, id);
+  off();
+  expect(seen).toContain("elevation");
+  expect(await courseHeights(db, id)).toEqual(new Map());
+  expect((await courseHeights(db, other)).size).toBe(1);
+});
+
+// 18 short holes side by side, 200 m apart; hole n starts at lon −96.1 + n × 0.0025
+const LON0 = -96.1;
+const holes18 = Array.from({ length: 18 }, (_, i) => ({
+  id: `way/${100 + i}`,
+  index: i + 1,
+  line: [
+    [LON0 + (i + 1) * 0.0025, 41.27],
+    [LON0 + (i + 1) * 0.0025, 41.271],
+  ] as [number, number][],
+}));
+const holeOf = (points: [number, number][]) => Math.round((points[0][0] - LON0) / 0.0025);
+
+test("heights fetch hole by hole; a stop at hole 8 keeps 1–7, and the rerun fetches only 8–18", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  const asked: number[] = [];
+  const seen: boolean[] = [];
+  const failAt8 = async (points: [number, number][]) => {
+    if (!asked.length) expect(seen).toEqual([true]); // the screen hears the start before the first request
+    asked.push(holeOf(points));
+    if (asked.length === 8) throw new Error("offline");
+    return points.map((_, i) => 300 + i);
+  };
+  const off = onChange((t) => t === "elevation" && seen.push(fetchingHeights(id)));
+  await expect(fetchHeights(db, id, { holes: holes18, greens: [] }, { getSamples: failAt8 })).rejects.toThrow("offline");
+  off();
+  expect(asked).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(seen[0]).toBe(true); // the screen hears it start...
+  expect(seen.at(-1)).toBe(false); // ...and stop
+  const saved = await courseHeights(db, id);
+  expect([...saved.keys()]).toEqual(holes18.slice(0, 7).map((h) => h.id));
+  expect(holesWithoutHeights(holes18, saved).map((h) => h.index)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+
+  // each value lands in its point's cell; the cells not asked for stay null
+  const g = saved.get("way/100")!;
+  const cells = heightGridPoints(holes18[0].line)!.points.map((p) => p.cell);
+  expect(cells.length).toBeLessThan(g.m.length);
+  expect(g.m.length).toBe(g.cols * g.rows);
+  g.m.forEach((v, cell) => expect(v).toBe(cells.includes(cell) ? 300 + cells.indexOf(cell) : null));
+
+  asked.length = 0;
+  await fetchHeights(db, id, { holes: holes18, greens: [] }, { getSamples: async (p) => (asked.push(holeOf(p)), p.map(() => null)) });
+  expect(asked).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  expect((await courseHeights(db, id)).size).toBe(18);
+  expect(fetchingHeights(id)).toBe(false);
+});
+
+test("heights skip holes with no line, count only current hole ids, and use the hole's green", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  await saveHeights(db, id, "way/old", GRID); // from an older map
+  const [h1, h2] = holes18;
+  const green = { id: "g1", poly: [[[LON0 + 0.004, 41.272], [LON0 + 0.0045, 41.272], [LON0 + 0.0045, 41.2725], [LON0 + 0.004, 41.272]]] as [number, number][][] };
+  const holes = [{ ...h1, greenId: "g1" }, h2, { id: "placeholder-3", index: 3, line: [] }];
+  const sizes: number[] = [];
+  await fetchHeights(db, id, { holes, greens: [green] }, { getSamples: async (p) => (sizes.push(p.length), p.map(() => 1)) });
+  expect(sizes.length).toBe(2);
+  expect(sizes[0]).toBeGreaterThan(sizes[1]); // hole 1's green, off its line, adds points
+  const saved = await courseHeights(db, id);
+  expect(holesWithoutHeights(holes, saved)).toEqual([]);
+  expect(holesWithoutHeights(holes, new Map([["way/old", GRID]])).map((h) => h.id)).toEqual(["way/100", "way/101"]);
+});
+
+test("a second heights fetch while one runs does nothing, and a removed course gets no more heights", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  let calls = 0;
+  let release!: () => void, started!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const asking = new Promise<void>((r) => (started = r));
+  const slow = async (p: [number, number][]) => {
+    calls++;
+    started();
+    await gate;
+    return p.map(() => 1);
+  };
+  const first = fetchHeights(db, id, { holes: holes18.slice(0, 3), greens: [] }, { getSamples: slow });
+  await asking;
+  await fetchHeights(db, id, { holes: holes18.slice(0, 3), greens: [] }, { getSamples: slow });
+  expect(calls).toBe(1);
+  expect([fetchingHeights(id), fetchingHeights("another-course")]).toEqual([true, false]);
+  await removeCourse(db, id); // while hole 1 is being fetched
+  release();
+  await first;
+  expect(calls).toBe(1);
+  expect(await courseHeights(db, id)).toEqual(new Map());
+  expect(fetchingHeights(id)).toBe(false);
 });

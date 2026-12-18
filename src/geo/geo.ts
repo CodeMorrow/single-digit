@@ -360,7 +360,7 @@ export function nextHoleAt(
   const i = holes.findIndex((h) => h.index === current);
   const next = holes[i + 1];
   const green = greens.find((g) => g.id === holes[i]?.greenId);
-  if (!next || next.line.length === 0 || !green) return current;
+  if (!next || next.index !== current + 1 || next.line.length === 0 || !green) return current;
   const tee = teeEnd(next, greens);
   if (distanceToPolygonM(tee, green.poly) <= NEXT_TEE_M) return current;
   const onTee =

@@ -92,10 +92,9 @@ export default function Round() {
     const to = nextHoleAt(f.at, holeNo, course.features.holes, course.features.tees, course.features.greens);
     if (to === holeNo) return;
     autoFrom.current = holeNo;
-    setHole(db, round.id, to).then(
-      () => log({ kind: "hole", from: holeNo, to, by: "auto", t: f.time }).catch((e: Error) => setLogError(e.message)),
-      saveFailedAlert,
-    );
+    // logged now, not after the save, so it sits right after the fix line that caused it (the replay checks that pair)
+    log({ kind: "hole", from: holeNo, to, by: "auto", t: f.time }).catch((e: Error) => setLogError(e.message));
+    setHole(db, round.id, to).catch(saveFailedAlert);
   }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, log, round, course, db]);
 
   if (roundError || courseError)
@@ -115,10 +114,8 @@ export default function Round() {
   const goTo = (n: number) => {
     lastHandAt.current = Date.now();
     autoFrom.current = undefined;
-    setHole(db, round.id, n).then(
-      () => log({ kind: "hole", from: holeNo, to: n, by: "hand", t: Date.now() }).catch((e: Error) => setLogError(e.message)),
-      saveFailedAlert,
-    );
+    log({ kind: "hole", from: holeNo, to: n, by: "hand", t: Date.now() }).catch((e: Error) => setLogError(e.message));
+    setHole(db, round.id, n).catch(saveFailedAlert);
   };
   const pickHole = () =>
     ActionSheetIOS.showActionSheetWithOptions(

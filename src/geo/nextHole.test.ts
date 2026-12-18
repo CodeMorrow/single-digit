@@ -55,6 +55,8 @@ describe('nextHoleAt, made-up holes', () => {
     expect(next(at(0, 0), 2)).toBe(2); // hole 1's tee
     expect(nextHoleAt(at(100, 300), 2, holes.slice(0, 2), tees, greens)).toBe(2);
     expect(next(at(100, 300), 9)).toBe(9); // a hole not in the list
+    const gap = holes.map((h) => (h.index === 2 ? { ...h, index: 3 } : h)); // 1, 3: no hole 2
+    expect(nextHoleAt(at(100, 300), 1, gap, tees, greens)).toBe(1);
   });
 
   test("a next tee within 25 m of this hole's green is hand-only", () => {

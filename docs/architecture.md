@@ -79,7 +79,7 @@ Screens read with small hooks (`useRounds()`, `useCourse(id)`) that query on mou
 
 ## Geometry (`src/geo/`, pure, tested)
 
-Small functions on `[lon, lat]` arrays. Slice 1 needs only `distanceYd(a, b)` (haversine), `bearing(a, b)`, `pointInPolygon(p, poly)`, `greenForHoles` and `greenFCB` (all in `src/geo/geo.ts`); `lieAt`, `hazardReachCarry`, `sideOfLine`, `pointAlong` and `nearestHole` wait for the slices that use them.
+Small functions on `[lon, lat]` arrays. Slice 1 needs only `distanceYd(a, b)` (haversine), `bearing(a, b)`, `pointInPolygon(p, poly)`, `greenForHoles` and `greenFCB` (all in `src/geo/geo.ts`); Slice 2 adds `pointAtYd`, `hazardsAlong` and `nextHoleAt` (see "Second slice"); `lieAt` waits for Mark ball.
 
 **Holes are keyed by an index we assign** (1…n in play order), never by OSM `ref` alone: 27-hole courses and two-loop layouts repeat refs. Unique refs: sorted by ref, unnumbered holes last. Repeated refs: from the lowest-ref hole left, the loop is followed to the next ref whose tee end is nearest this green end (within 400 m), then again from the lowest-ref hole left.
 
@@ -167,19 +167,50 @@ Finishes build-order step 1, "Course plus GPS". Planned before slice 1's walk, s
 
 ### Picks (Claude's, owner to OK before step 1)
 
-- **Pin as a point.** Tapping the green stores the tapped point as that hole's pin (`pins` JSON already holds any JSON value, so `"front" | "center" | "back" | [lon, lat]`; no migration). Front, Center and Back still set the pin on the yardage screen. With a tapped pin, the big number is the distance to that point, and the F/C/B chips show none of them as selected.
-- **Hazards = those along your line to the pin.** For each bunker and water polygon, cut it with the straight line from you to the pin: **reach** = where the line first enters it, **carry** = where it last leaves. A hazard the line misses counts if any part is within **20 yd** of the line, between you and 20 yd past the pin. Then reach and carry are measured along the line to the nearest and farthest points of the hazard, and the side (left, right) comes from its centroid. "In the way" when the line crosses it. Hazards behind you are dropped. The Round screen shows the **one** with the nearest reach (water before bunker at equal reach); the map panel lists them all.
-- **Auto hole change.** Move from hole N to N+1 only when a good fix (not weak, not stale) is **inside N+1's tee feature or within 25 m of its tee end**, and N+1's tee is farther than 25 m from hole N's green. That stops back-to-back tees that sit beside the last green from jumping holes early. Never go backwards, never skip a hole, never move if the golfer picked the hole by hand in the last 2 minutes. Arrows and the picker stay.
-- **Tap the green on an unmapped hole.** The tap is the golfer's own data: new table **`green_tap`** (UUID, `course_ref_id`, hole index, lon, lat, the usual timestamps, `deleted_at`), migration 002. That hole's green = the mapped green polygon that contains the tap (full F/C/B), otherwise the tap alone (center only, labelled "your tap"). It survives a wiped cache and a refresh. On a course with greens but no hole lines (Field Club), the hole count comes from OSM's `holes` tag, else 18, and every hole starts as not mapped.
+- **Pin as a point.** Tapping the green stores the tapped point as that hole's pin. `Pin` widens to `'front' | 'center' | 'back' | LonLat`. `pins` is JSON text, so there's no migration, but `setPin` becomes `json_set(pins, ?, json(?))` with `JSON.stringify(pin)` (today it binds a plain string). Old string pins still read, and the existing data test still passes. Front, Center and Back still set the pin on the yardage screen. With a tapped pin, the big number is the distance to that point, and none of the F/C/B chips is selected.
+- **Hazards = those along your line to the pin.** The line runs from you to the pin point. For F/C/B pins, that point is where `greenFCB`'s front or back crossing lands, or the center point. A bunker or water polygon counts if the line crosses it, or if any point of its outer ring is within **20 yd** of the line.
+  - **Reach and carry** = the smallest and largest projection of its outer-ring points (and the line's crossing points) onto the line, in yd from you, clamped at 0. Standing in the hazard gives reach 0.
+  - **Dropped:** a hazard whose carry is 0 (behind you), or whose reach is more than 20 yd past the pin (back bunkers stay in).
+  - **Side:** the sign of the cross product of you→pin and you→centroid, in a local east/north plane: positive = left. "In the way" when the line crosses it.
+  - Holes cut in a water polygon (islands) count only through the crossing test.
+  - The Round screen shows the **one** with the nearest reach (water first when the reach is equal); the map panel lists them all.
+- **Auto hole change.** A hole's **tee end** = the end of its hole line that isn't the green end (`greenEnd` already handles lines drawn backwards).
+  - Move from hole N to N+1 only when a good fix (not weak, not stale) is within **25 m** of N+1's tee end, or inside a tee polygon that is within 25 m of that end. N+1's tee end must also be farther than 25 m from hole N's green, so back-to-back tees beside the last green don't jump holes early.
+  - Never go backwards or skip a hole, and never move off the last hole.
+  - Never move within **2 minutes** of the golfer picking a hole by hand. That time is kept in memory only: after a restart there's no hold, which is fine.
+  - Arrows and the picker stay.
+- **Tap the green on an unmapped hole.** The tap is the golfer's own data: new table **`green_tap`** (UUID, `course_ref_id`, `hole_index`, lon, lat, the usual timestamps, `deleted_at`), migration 002.
+  - That hole's green = the mapped green polygon that contains the tap, giving full F/C/B. Otherwise it's the tap alone: center only, labelled "your tap", never "on the green". `roundYards` takes `green?: Polygon | LonLat`.
+  - It survives a wiped cache and a refresh. Accepted: a refresh that renumbers holes leaves a tap on the wrong hole (rare; the golfer taps again).
+  - **Which tap does what:** on a hole with no green, the first tap on the map saves the green. From then on, the hole counts as mapped, and a tap on the green sets the pin.
+  - On a course with greens but no hole lines (Field Club), every hole starts as not mapped. The hole count comes from OSM's `holes` tag, else 18. That's a placeholder: Field Club has no `holes` tag.
 
 ### Slice 2 steps (one small PR each, independent review on every one)
 
-1. **Pure code.** In `src/geo/`: `hazardsAlong(you, pin, hazards)` → `{id, kind, side, reachYd, carryYd, inTheWay}[]`, `pointAtYd(from, to, yd)` (ring centers), and `nextHoleAt(fix, current, holes, tees, greens)`. Tests: made-up shapes with known answers (a bunker straddling the line, one off to the right, one behind you, one past the pin, water and bunker at the same reach, back-to-back tees beside a green); then the fixtures: each Miracle Hill hole's tee end moves to that hole, and no green end of any hole moves to the next one.
-2. **Hole map, read only.** Install react-native-maps with `npx expo install` (check its SDK 58 page and Context7 first; it runs in Expo Go). `round/[id]/map.tsx`: `mapType="satellite"`, camera set by `setCamera` on hole change (heading = `bearing(tee end, green end)`, pitch 0), you, pin, 100/50 yd rings, the "© OpenStreetMap contributors" pill, and the offline note (tiles aren't cached). The Round screen's Map button opens it. The map screen holds no math: it calls `src/geo/`.
-3. **Tap to measure and tap the green to set the pin.** A tap inside the hole's green sets the pin (`setPin` with a point). Any other tap places the measured point ("83 from you · 78 to pin"); tap it again to clear it. The yardage screen follows a point pin. `yards.ts` takes the pin as a point too, and the slice 1 replay test must still pass unchanged.
-4. **Hazards.** The Round screen line and the map panel, from `hazardsAlong`. Nothing shows when no hazard is in play. Fixture test: on a Miracle Hill hole with a greenside bunker, from its tee, the bunker is listed with the right side.
-5. **Tap the green on unmapped holes.** Migration 002 (`green_tap`, partial unique index on `course_ref_id, hole` where `deleted_at IS NULL`), the `NotMapped` state's button opens the map, one tap saves it, and the migration test covers re-tapping (replaces the old tap, soft-deletes it). Field Club gets a test: 18 holes, all not mapped, F/C/B after a tap.
-6. **Auto hole change.** Wired in the round screen from `nextHoleAt` on each good fix. The fix log gets a `{"kind":"hole","from","to","by":"auto"|"hand","t"}` line, so the replay shows each change.
+1. **Pure code for the map and hazards.** In `src/geo/`: `pointAtYd(from, to, yd)` (ring centers, pin points) and `hazardsAlong(you, pin, hazards)` → `{id, kind, side, reachYd, carryYd, inTheWay}[]`. Tests: made-up shapes with known answers, including:
+   - a bunker straddling the line, one off to the right, one behind you, one 15 yd past the pin and one 30 yd past it;
+   - you standing in a bunker;
+   - water and a bunker at the same reach;
+   - a water polygon with an island.
+2. **Hole map, read only.** Install react-native-maps with `npx expo install`, after checking its SDK 58 page and Context7 (it runs in Expo Go).
+   - `round/[id]/map.tsx`: `mapType="satellite"`, with the camera set by `setCamera` on hole change (heading = `bearing(tee end, green end)`, pitch 0).
+   - It shows you, the pin, the 100/50 yd rings, the "© OpenStreetMap contributors" pill and the offline note (tiles aren't cached).
+   - The Round screen's Map button opens it. The map screen holds no math: it calls `src/geo/`.
+3. **Tap to measure and tap the green to set the pin.** A tap inside the hole's green sets the pin (`setPin` with a point, per the pick above). Any other tap places the measured point ("83 from you · 78 to pin"); tapping it again clears it.
+   - `roundYards` takes `pin: Pin`. With a point pin, the big number is the distance to that point, F/C/B still come from the green, and on the green it's that distance only.
+   - The slice 1 replay test (string pins) must still pass unchanged.
+4. **Hazards.** The Round screen line and the map panel, from `hazardsAlong`. Nothing shows when no hazard is in play. Fixture test: on a Miracle Hill hole with a greenside bunker, from its tee, the bunker is listed on the right side.
+5. **Tap the green on unmapped holes.** Migration 002: `green_tap`, with a partial unique index on `(course_ref_id, hole_index) WHERE deleted_at IS NULL`.
+   - The `NotMapped` state's button opens the map, and one tap saves the green. A re-tap soft-deletes the old row and inserts the new one in **one transaction** (the unique index needs that order).
+   - `roundYards` takes the tap-only green.
+   - Tests: the migration test covers a re-tap. Field Club: every hole reads as not mapped, and a tap inside a mapped green gives F/C/B.
+6. **Auto hole change.** `nextHoleAt(fix, current, holes, tees, greens)` in `src/geo/` with its tests:
+   - each Miracle Hill hole's tee end moves you to that hole;
+   - no hole's green end moves you to the next one;
+   - the last hole never moves;
+   - a hand pick holds for 2 minutes.
+
+   It's wired in the round screen on each good fix. The fix log gets a `{"kind":"hole","from","to","by":"auto"|"hand","t"}` line for every change, by arrows, the picker or auto, so the replay shows each one.
 7. **Field test**, the same walk as slice 1's step 5 (see above). The replay test also checks each auto `hole` line against `nextHoleAt`.
 
 ### Numbers picked here (Claude's, to check on the course)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import * as Location from "expo-location";
 import { useSQLiteContext } from "expo-sqlite";
@@ -12,6 +12,7 @@ import { findPlace } from "@/sources/nominatim";
 import { fetchCourse, searchCourses } from "@/sources/overpass";
 import type { CourseHit } from "@/sources/osm";
 import { color } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
 
 type Stage = "fetching" | "reading" | "saving";
 const STAGES: Stage[] = ["fetching", "reading", "saving"];
@@ -42,6 +43,7 @@ export default function Search() {
   const [origin, setOrigin] = useState<{ center: LonLat; place?: string } | null>(null);
   const [hits, setHits] = useState<CourseHit[]>([]);
   const [status, setStatus] = useState<string | null>("Finding courses near you…");
+  useAnnounce(status);
   const [locationOff, setLocationOff] = useState(false);
   const [saving, setSaving] = useState<Record<string, Stage | { error: string }>>({});
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -108,7 +110,10 @@ export default function Search() {
     if (inFlight.current.has(key)) return;
     inFlight.current.add(key);
     const stage = (s: Stage) => setSaving((m) => ({ ...m, [key]: s }));
-    const fail = (error: string) => setSaving((m) => ({ ...m, [key]: { error } }));
+    const fail = (error: string) => {
+      setSaving((m) => ({ ...m, [key]: { error } }));
+      AccessibilityInfo.announceForAccessibility(error);
+    };
     try {
       stage("fetching");
       let geo;
@@ -157,11 +162,7 @@ export default function Search() {
           </Pressable>
         </View>
       )}
-      {status && (
-        <Text style={styles.muted} accessibilityRole="alert">
-          {status}
-        </Text>
-      )}
+      {status && <Text style={styles.muted}>{status}</Text>}
       {retry && (
         <Pressable style={[styles.secondary, styles.start]} onPress={retry} accessibilityRole="button">
           <Text style={styles.secondaryText}>Try again</Text>
@@ -204,7 +205,7 @@ export default function Search() {
                     disabled={busy}
                     onPress={() => save(item)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${busy ? "Saving" : s ? "Try saving again" : "Save"} ${name}`}
+                    accessibilityLabel={busy ? `Saving ${name}` : s ? `Try again, save ${name}` : `Save ${name}`}
                     accessibilityState={{ busy, disabled: busy }}
                   >
                     <Text style={styles.secondaryText}>{busy ? "Saving" : s ? "Try again" : "Save"}</Text>
@@ -220,7 +221,7 @@ export default function Search() {
                 </View>
               )}
               {typeof s === "object" && !id && (
-                <View style={styles.note} accessibilityRole="alert">
+                <View style={styles.note}>
                   <Text style={styles.body}>{s.error}</Text>
                 </View>
               )}

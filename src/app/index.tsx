@@ -6,12 +6,14 @@ import { useSQLiteContext } from "expo-sqlite";
 import { usePlayingRound, useSavedCourses } from "@/data/hooks";
 import { endRound, type PlayingRound, roundIsOld } from "@/data/rounds";
 import { color } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
 // Play: resume card, search and saved courses.
 export default function Play() {
   const { data: courses, error } = useSavedCourses();
+  useAnnounce(error && `Saved courses couldn't be read: ${error.message}`);
   const { data: playing } = usePlayingRound();
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
@@ -23,7 +25,7 @@ export default function Play() {
         </Pressable>
       </Link>
       <Text style={styles.heading}>Saved on this phone</Text>
-      {error && <Text style={styles.muted} accessibilityRole="alert">Saved courses couldn&apos;t be read: {error.message}</Text>}
+      {error && <Text style={styles.muted}>Saved courses couldn&apos;t be read: {error.message}</Text>}
       <FlatList
         data={courses ?? []}
         keyExtractor={(c) => c.id}

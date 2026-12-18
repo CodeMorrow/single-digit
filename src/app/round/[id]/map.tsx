@@ -97,8 +97,9 @@ export default function HoleMap() {
     else setTapped({ hole: holeNo, at });
   };
 
-  // round or course gone (ended, deleted or removed elsewhere): say so instead of a blank screen
-  if (round === null || course === null)
+  // round or course gone (deleted, or the course removed): say so instead of a blank screen.
+  // course is only judged once the round has loaded: before that useCourse runs with "" and reads null.
+  if (round === null || (round && course === null))
     return (
       <SafeAreaView style={[styles.screen, styles.gone]}>
         <Text style={styles.note}>This hole map isn&apos;t available any more.</Text>

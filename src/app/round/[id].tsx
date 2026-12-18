@@ -7,10 +7,10 @@ import { useCourse, useRound } from "@/data/hooks";
 import { endRound, setHole, setPin } from "@/data/rounds";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
-import { type Fix, type Pin, roundYards } from "@/round/yards";
+import { type FcbPin, type Fix, type Pin, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
-const PINS: { pin: Pin; label: string }[] = [
+const PINS: { pin: FcbPin; label: string }[] = [
   { pin: "front", label: "FRONT" },
   { pin: "center", label: "CENTER" },
   { pin: "back", label: "BACK" },
@@ -201,6 +201,12 @@ export default function Round() {
       <View style={styles.body}>
         {yards?.kind === "yards" ? (
           <>
+            {Array.isArray(pin) ? (
+              <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.toPin} yards to your pin${stale ? ", waiting for a fresh fix" : ""}`}>
+                <Text style={styles.colLabel}>TO YOUR PIN</Text>
+                <Text style={styles.bigNumber}>{yards.toPin}</Text>
+              </View>
+            ) : null}
             <View
               style={[styles.block, stale && styles.stale]}
               accessibilityRole="radiogroup"
@@ -221,7 +227,7 @@ export default function Round() {
                     accessibilityLabel={`${label.toLowerCase()} ${value} yards${stale ? ", waiting for a fresh fix" : ""}`}
                   >
                     <Text style={[styles.colLabel, selected && styles.onGreenFill]}>{label}</Text>
-                    <Text style={[p === "center" ? styles.bigNumber : styles.number, selected && styles.onGreenFill]}>
+                    <Text style={[p === "center" && !Array.isArray(pin) ? styles.bigNumber : styles.number, selected && styles.onGreenFill]}>
                       {value}
                     </Text>
                   </Pressable>
@@ -232,8 +238,12 @@ export default function Round() {
               {stale
                 ? "Waiting for a fresh GPS fix…"
                 : yards.onGreen
-                  ? "You're on the green"
-                  : "Tap front, center or back to set today's pin"}
+                  ? Array.isArray(pin)
+                    ? "You're on the green · pin set on the map"
+                    : "You're on the green"
+                  : Array.isArray(pin)
+                    ? "Pin set on the map. Tap front, center or back to change it."
+                    : "Tap front, center or back to set today's pin"}
             </Text>
           </>
         ) : yards?.kind === "noFix" && gps.allowed !== false ? (
@@ -348,6 +358,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.card,
   },
   colSelected: { backgroundColor: color.green },
+  pinBlock: { alignItems: "center" },
   colLabel: { fontSize: 13, fontWeight: "700", color: color.green },
   number: { fontSize: 40, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
   bigNumber: { fontSize: 64, fontWeight: "800", color: color.ink, fontVariant: ["tabular-nums"] },

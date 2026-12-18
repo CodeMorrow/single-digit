@@ -51,9 +51,9 @@ export default function HoleMap() {
     course && green
       ? roundYards({ fix: gps.fix, now: gps.now, precise: gps.precise, outline: course.outline, green, pin })
       : null;
-  const pinAt = green ? pinPoint(you, green, pin) : undefined;
+  const pinAt = !green ? undefined : Array.isArray(pin) ? pin : pinPoint(you, green, pin);
   const toward = you ?? (hole?.line.length ? teeEnd(hole, greens) : undefined);
-  const toPin = yards?.kind === "yards" ? (yards.onGreen ? yards.center : yards[pin]) : undefined;
+  const toPin = yards?.kind === "yards" ? yards.toPin : undefined;
 
   if (!course || !camera) return <SafeAreaView style={styles.screen} />;
 

@@ -7,7 +7,7 @@ import { useCourse, useRound } from "@/data/hooks";
 import { endRound, setHole, setPin } from "@/data/rounds";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
-import { type FcbPin, type Fix, type Pin, roundYards } from "@/round/yards";
+import { type FcbPin, type Fix, type Pin, hazardText, hazardsInPlay, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const PINS: { pin: FcbPin; label: string }[] = [
@@ -149,6 +149,11 @@ export default function Round() {
               : "Precise Location is off, so yards are rough. Turn it on in Settings › Single Digit › Location."
             : null;
   const stale = yards?.kind === "yards" && yards.stale;
+  // the one with the nearest reach (water first on a tie); none on the green
+  const hazard =
+    yards?.kind === "yards" && !yards.onGreen && green && gps.fix
+      ? hazardsInPlay(gps.fix.at, green, pin, course.features)[0]
+      : undefined;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -245,6 +250,7 @@ export default function Round() {
                     ? "Pin set on the map. Tap front, center or back to change it."
                     : "Tap front, center or back to set today's pin"}
             </Text>
+            {hazard ? <Text style={[styles.hazard, stale && styles.stale]}>{hazardText(hazard)}</Text> : null}
           </>
         ) : yards?.kind === "noFix" && gps.allowed !== false ? (
           <Text style={styles.sub}>Finding you…</Text>
@@ -363,6 +369,7 @@ const styles = StyleSheet.create({
   number: { fontSize: 40, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
   bigNumber: { fontSize: 64, fontWeight: "800", color: color.ink, fontVariant: ["tabular-nums"] },
   onGreenFill: { color: "#FFFFFF" },
+  hazard: { fontSize: 17, fontWeight: "600", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
   // muted: an old fix (phone was locked, or no update for 10 s) until a fresh one arrives
   stale: { opacity: 0.45 },
   footer: {

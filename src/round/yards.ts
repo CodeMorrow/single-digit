@@ -1,6 +1,17 @@
 // What the Round screen shows for one GPS fix. Pure: the screen only formats it.
 
-import { distanceToPolygonM, distanceYd, greenFCB, type LonLat, type Polygon } from '../geo/geo';
+import {
+  distanceToPolygonM,
+  distanceYd,
+  type Feature,
+  greenFCB,
+  type HazardOnLine,
+  hazardsAlong,
+  type LonLat,
+  pinPoint,
+  pointInPolygon,
+  type Polygon,
+} from '../geo/geo';
 
 /** A measured point on the map: yards from you and to the pin, each when known. */
 export const pointYards = (point: LonLat, you?: LonLat, pin?: LonLat) => ({
@@ -94,3 +105,27 @@ export function roundYards(args: {
     stale: !Number.isFinite(age) || age > STALE_MS,
   };
 }
+
+/**
+ * Bunkers and water along your line to today's pin, nearest reach first (see hazardsAlong).
+ * The pin point: a point pin as stored; front/center/back on your line through the green (pinPoint).
+ * None on the green.
+ */
+export function hazardsInPlay(
+  you: LonLat,
+  green: Polygon,
+  pin: Pin,
+  course: { bunkers: Feature[]; water: Feature[] },
+): HazardOnLine[] {
+  if (pointInPolygon(you, green)) return [];
+  const pinAt = Array.isArray(pin) ? pin : pinPoint(you, green, pin);
+  return hazardsAlong(you, pinAt, [
+    ...course.bunkers.map((f) => ({ id: f.id, kind: 'bunker' as const, poly: f.poly })),
+    ...course.water.map((f) => ({ id: f.id, kind: 'water' as const, poly: f.poly })),
+  ]);
+}
+
+/** "Bunker right · reach 138 · carry 152", or "Water in the way · …" when your line crosses it. */
+export const hazardText = (h: HazardOnLine) =>
+  `${h.kind === 'water' ? 'Water' : 'Bunker'} ${h.inTheWay ? 'in the way' : h.side}` +
+  ` · reach ${Math.round(h.reachYd)} · carry ${Math.round(h.carryYd)}`;

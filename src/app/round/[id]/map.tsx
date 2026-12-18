@@ -9,7 +9,7 @@ import { useCourse, useRound } from "@/data/hooks";
 import { setPin } from "@/data/rounds";
 import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, pointInPolygon, teeEnd } from "@/geo/geo";
 import { useFix } from "@/round/useFix";
-import { type Pin, pointYards, roundYards } from "@/round/yards";
+import { type Pin, hazardText, hazardsInPlay, pointYards, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const RINGS_YD = [100, 50];
@@ -63,6 +63,10 @@ export default function HoleMap() {
   const toPin = yards?.kind === "yards" ? yards.toPin : undefined;
   const point = tapped?.hole === holeNo ? tapped.at : undefined;
   const measured = point && pointYards(point, you, pinAt);
+  const hazards =
+    yards?.kind === "yards" && !yards.onGreen && course && green && you
+      ? hazardsInPlay(you, green, pin, course.features)
+      : [];
 
   const onPress = (e: MapPressEvent) => {
     const { latitude, longitude } = e.nativeEvent.coordinate;
@@ -159,6 +163,11 @@ export default function HoleMap() {
             Front {yards.front} · Center {yards.center} · Back {yards.back}
           </Text>
         ) : null}
+        {hazards.map((h) => (
+          <Text key={h.id} style={styles.body}>
+            {hazardText(h)}
+          </Text>
+        ))}
         <Text style={styles.attribution}>© OpenStreetMap contributors · Apple Maps</Text>
       </SafeAreaView>
     </View>

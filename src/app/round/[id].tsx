@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
@@ -12,6 +12,9 @@ import { useRoundLog } from "@/round/useRoundLog";
 import { type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
+
+// big numbers grow with Dynamic Type only this far, so the screen still fits (the rest of the text scales fully)
+const NUMBER_MAX_SCALE = 1.2;
 
 const PINS: { pin: FcbPin; label: string }[] = [
   { pin: "front", label: "FRONT" },
@@ -176,7 +179,7 @@ export default function Round() {
       accessibilityLabel={`Plays like ${playsLike.yd} yards, ${playsLike.text}${stale ? ", waiting for a fresh fix" : ""}`}
     >
       <Text style={[styles.colLabel, styles.onGreenFill]}>PLAYS LIKE</Text>
-      <Text style={styles.playsLikeNumber}>{playsLike.yd}</Text>
+      <Text style={styles.playsLikeNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{playsLike.yd}</Text>
       <Text style={styles.playsLikeText}>{playsLike.text}</Text>
     </View>
   ) : null;
@@ -233,12 +236,13 @@ export default function Round() {
         </Note>
       ) : null}
 
-      <View style={styles.body}>
+      {/* scrolls only when it doesn't fit (small phone, large text); otherwise centered as before */}
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.body}>
         {yards?.kind === "yards" && yards.source === "tap" ? (
           <>
             <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.center} yards to your tap${stale ? ", waiting for a fresh fix" : ""}`}>
               <Text style={styles.colLabel}>YOUR TAP</Text>
-              <Text style={styles.bigNumber}>{yards.center}</Text>
+              <Text style={styles.bigNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{yards.center}</Text>
             </View>
             <Text style={styles.sub}>
               {stale ? "Waiting for a fresh GPS fix…" : "To the green you tapped. Move it from the map."}
@@ -255,7 +259,7 @@ export default function Round() {
             {Array.isArray(pin) ? (
               <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.toPin} yards to your pin${stale ? ", waiting for a fresh fix" : ""}`}>
                 <Text style={styles.colLabel}>TO YOUR PIN</Text>
-                <Text style={styles.bigNumber}>{yards.toPin}</Text>
+                <Text style={styles.bigNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{yards.toPin}</Text>
               </View>
             ) : null}
             <View
@@ -282,6 +286,7 @@ export default function Round() {
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
+                      maxFontSizeMultiplier={NUMBER_MAX_SCALE}
                       style={[p === "center" && !Array.isArray(pin) ? styles.bigNumber : styles.number, selected && styles.onGreenFill]}
                     >
                       {value}
@@ -311,7 +316,7 @@ export default function Round() {
         ) : yards?.kind === "noFix" && gps.allowed !== false ? (
           <Text style={styles.sub}>Finding you…</Text>
         ) : null}
-      </View>
+      </ScrollView>
 
       <View style={styles.footer}>
         {logError ? (
@@ -432,7 +437,8 @@ const styles = StyleSheet.create({
   textButton: { minHeight: 44, justifyContent: "center" },
   primary: { minHeight: 56, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
   primaryText: { fontSize: 17, fontWeight: "700", color: color.onInk },
-  body: { flex: 1, justifyContent: "center", paddingHorizontal: 20, gap: 12 },
+  scroll: { flex: 1 },
+  body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
   body15: { fontSize: 15, color: color.ink },
   block: { flexDirection: "row", gap: 8 },
   col: {

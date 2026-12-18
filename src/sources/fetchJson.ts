@@ -15,6 +15,8 @@ export class FetchError extends Error {
 export const USER_AGENT = 'SingleDigit/1.0 (personal golf app; https://github.com/CodeMorrow/single-digit)';
 
 const BUSY = [429, 502, 503, 504];
+/** A saved course is ~100 KB; anything this big is not an answer we asked for. */
+export const MAX_CHARS = 20_000_000;
 
 export async function fetchJson(
   url: string,
@@ -38,6 +40,8 @@ export async function fetchJson(
     } catch (e) {
       throw lost(e);
     }
+    // shortcut: checked after the body is read (RN fetch can't stream); check Content-Length first if a huge answer ever shows up.
+    if (text.length > MAX_CHARS) throw new FetchError('parse', `answer too big: ${text.length} characters`);
     try {
       return JSON.parse(text);
     } catch {

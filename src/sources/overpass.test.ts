@@ -1,4 +1,4 @@
-import { FetchError, USER_AGENT, fetchJson } from './fetchJson';
+import { FetchError, MAX_CHARS, USER_AGENT, fetchJson } from './fetchJson';
 import { INSTANCES, overpass } from './overpass';
 
 const ok = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
@@ -47,6 +47,18 @@ test('offline stops at once, with no retry', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test('a timeout stops at once, with no retry', async () => {
+  fetchMock.mockImplementation(
+    (_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted')))),
+  );
+  jest.useFakeTimers();
+  const p = overpass('q', deps()).catch((e) => e);
+  await jest.advanceTimersByTimeAsync(55_000);
+  jest.useRealTimers();
+  expect(await p).toMatchObject({ kind: 'timeout' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 test('the 60 s budget stops further tries', async () => {
   const d = deps();
   fetchMock.mockImplementation(async () => (d.tick(59_000), status(503)));
@@ -59,6 +71,8 @@ test('fetchJson types its failures', async () => {
   await expect(fetchJson('u', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'http' });
   fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => '<html>' });
   await expect(fetchJson('u', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'parse' });
+  fetchMock.mockResolvedValueOnce({ ok: true, status: 200, text: async () => `"${'a'.repeat(MAX_CHARS)}"` }); // valid JSON, just too big
+  await expect(fetchJson('u', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'parse', message: expect.stringContaining('too big') });
   fetchMock.mockImplementationOnce(
     (_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted')))),
   );

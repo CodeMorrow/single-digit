@@ -114,6 +114,8 @@ export function parseSearch(raw: unknown): CourseHit[] {
   const hits: CourseHit[] = [];
   for (const el of checkResponse(raw).elements) {
     if (el.type === 'node' || !el.bounds || el.tags?.leisure !== 'golf_course' || isRange(el.tags)) continue;
+    const { minlat, minlon, maxlat, maxlon } = el.bounds;
+    if (![minlat, minlon, maxlat, maxlon].every(Number.isFinite)) continue;
     const holes = Number(el.tags.holes);
     hits.push({
       name: el.tags.name,

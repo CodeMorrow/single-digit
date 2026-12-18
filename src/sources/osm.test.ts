@@ -156,6 +156,11 @@ describe('bad Overpass answers', () => {
   test('a timed-out query (200 with a remark) is an error, not "no courses"', () => {
     expect(() => parseSearch({ elements: [], remark: 'runtime error: Query timed out in "query" at line 1 after 51 seconds.' })).toThrow('overpass');
   });
+  test('a course whose bounds are not all numbers is skipped', () => {
+    const course = (id: number, b: object) => ({ type: 'way', id, bounds: b, tags: { leisure: 'golf_course', name: `C${id}` } }) as OsmElement;
+    const hits = parseSearch(json([course(1, bounds(0, 0, 100, 100)), course(2, { ...bounds(0, 0, 100, 100), maxlat: null })]));
+    expect(hits.map((h) => h.name)).toEqual(['C1']);
+  });
   test('no elements at all is an error', () => {
     expect(() => parseSearch({})).toThrow('no elements');
     expect(() => parseCourse(null, [way(1)])).toThrow('no elements');

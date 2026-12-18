@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSQLiteContext } from "expo-sqlite";
 import { type Db, type Table, onChange } from "./db";
 import { getCourse, savedCourses } from "./courses";
+import { greenTaps } from "./greenTaps";
 import { getRound, playingRound } from "./rounds";
 
 // Query on mount, and again when the data layer says one of these tables changed.
@@ -32,9 +33,18 @@ const COURSE_TABLES = ["course_ref", "course", "course_geo"] as const;
 
 export const useSavedCourses = () => useLive(savedCourses, COURSE_TABLES);
 
+const COURSE_AND_TAP_TABLES = [...COURSE_TABLES, "green_tap"] as const;
+
+/** The saved course plus the golfer's green taps (`taps`, one per hole number at most). */
 export function useCourse(id: string) {
-  const load = useCallback((db: Db) => getCourse(db, id), [id]);
-  return useLive(load, COURSE_TABLES);
+  const load = useCallback(
+    async (db: Db) => {
+      const course = await getCourse(db, id);
+      return course && { ...course, taps: await greenTaps(db, id) };
+    },
+    [id],
+  );
+  return useLive(load, COURSE_AND_TAP_TABLES);
 }
 
 const ROUND_TABLES = ["round"] as const;

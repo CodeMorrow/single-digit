@@ -1,6 +1,6 @@
 import { greenFCB, teeEnd, type Feature, type LonLat, type Polygon } from '../geo/geo';
 import { parseCourse, parseSearch, type OverpassJson } from '../sources/osm';
-import { hazardLabel, hazardText, hazardsInPlay, pointYards, roundYards, type Fix } from './yards';
+import { hazardLabel, hazardText, hazardsInPlay, holeGreen, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -24,7 +24,7 @@ test('no fix yet', () => {
 
 test('a good fix 100 m short: whole yards, center to pin', () => {
   expect(roundYards({ ...base, fix: fix(0, -100) })).toEqual({
-    kind: 'yards', front: yd(85), center: yd(100), back: yd(115), toPin: yd(100), onGreen: false, stale: false,
+    kind: 'yards', front: yd(85), center: yd(100), back: yd(115), toPin: yd(100), onGreen: false, source: 'polygon', stale: false,
   });
 });
 
@@ -176,5 +176,40 @@ describe('hazardsInPlay', () => {
     // the fixture also maps a fairway bunker on the left, 13 m off the hole line, before the green
     expect(list[0]).toMatchObject({ kind: 'bunker', side: 'left' });
     expect(list).toHaveLength(2);
+  });
+});
+
+describe('a green from the golfer\'s tap', () => {
+  const tap = at(5, 200); // nowhere near the mapped green
+  const greens: Feature[] = [{ id: 'g1', poly: green }];
+
+  test('a tap-only green gives center only, never on the green, whatever pin was picked', () => {
+    expect(holeGreen(undefined, greens, tap)).toBe(tap);
+    expect(roundYards({ ...base, green: tap, pin: 'back', fix: fix(5, 100) })).toEqual({
+      kind: 'yards', front: undefined, center: yd(100), back: undefined, toPin: yd(100), onGreen: false, source: 'tap', stale: false,
+    });
+    // standing on the tap: still not on the green, 0 to it
+    expect(roundYards({ ...base, green: tap, fix: fix(5, 200) })).toMatchObject({ onGreen: false, center: 0, toPin: 0 });
+  });
+
+  test('a tap inside a mapped green polygon gives that polygon, with full F/C/B', () => {
+    const g = holeGreen(undefined, greens, at(3, 4));
+    expect(g).toBe(green);
+    expect(roundYards({ ...base, green: g, fix: fix(0, -100) })).toMatchObject({
+      front: yd(85), center: yd(100), back: yd(115), onGreen: false, source: 'polygon',
+    });
+  });
+
+  test("the hole's own mapped green wins over a tap; no green and no tap is not mapped", () => {
+    const other = rect(0, 200, 20, 30);
+    expect(holeGreen('g2', [...greens, { id: 'g2', poly: other }], at(3, 4))).toBe(other);
+    expect(holeGreen(undefined, greens)).toBeUndefined();
+    expect(holeGreen('gone', greens)).toBeUndefined();
+    expect(roundYards({ ...base, green: [NaN, NaN], fix: fix(0, -100) })).toEqual({ kind: 'notMapped' });
+  });
+
+  test('hazards on a tap-only green run to the tap', () => {
+    const course = { bunkers: [{ id: 'b', poly: rect(5, 150, 10, 10) }], water: [] };
+    expect(hazardsInPlay(at(5, 0), tap, 'front', course).map((h) => h.id)).toEqual(['b']);
   });
 });

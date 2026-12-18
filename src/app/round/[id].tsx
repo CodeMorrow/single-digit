@@ -7,7 +7,7 @@ import { useCourse, useRound } from "@/data/hooks";
 import { endRound, setHole, setPin } from "@/data/rounds";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
-import { type FcbPin, type Fix, type Pin, hazardLabel, hazardText, hazardsInPlay, roundYards } from "@/round/yards";
+import { type FcbPin, type Fix, type Pin, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const PINS: { pin: FcbPin; label: string }[] = [
@@ -30,7 +30,8 @@ export default function Round() {
   // falls back to the first hole if the stored one isn't in the list (e.g. the course was saved again)
   const hole = holes.find((h) => h.index === round?.current_hole) ?? holes[0];
   const holeNo = hole?.index ?? round?.current_hole ?? 1;
-  const green = course?.features.greens.find((g) => g.id === hole?.greenId)?.poly;
+  const tap = course?.taps.find((t) => t.hole === holeNo)?.at;
+  const green = course ? holeGreen(hole?.greenId, course.features.greens, tap) : undefined;
   const pins: Record<string, Pin> = round ? JSON.parse(round.pins) : {};
   // par from the tee-off snapshot (round.pars, in play order), not the course as saved now
   const par = hole && round?.pars ? (JSON.parse(round.pars) as (number | null)[])[holes.indexOf(hole)] : undefined;
@@ -72,13 +73,15 @@ export default function Round() {
       precise: gps.precise,
       hole: holeNo,
       pin,
+      // so a replay can rebuild a tap-only hole
+      ...(green ? (isTap(green) ? { green: "tap", tap: green } : { green: "polygon" }) : {}),
       shown: yards,
     };
     log(line).then(
       () => setLogError(undefined),
       (e: Error) => setLogError(e.message),
     );
-  }, [gps.fix, gps.now, gps.precise, holeNo, pin, yards, log, round?.status]);
+  }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, log, round?.status]);
 
   if (roundError || courseError)
     return <Message text={`This round couldn't be read: ${(roundError ?? courseError)!.message}`} />;
@@ -142,6 +145,7 @@ export default function Round() {
     await Share.share({ url: file.uri }).catch((e: Error) => setLogError(e.message));
   };
 
+  const openMap = () => router.push({ pathname: "/round/[id]/map", params: { id: round.id } });
   const first = holes[0]?.index;
   const last = holes[holes.length - 1]?.index;
   const note = !gps.allowed
@@ -151,7 +155,7 @@ export default function Round() {
       : yards?.kind === "away"
         ? `You're ${yards.miles} mi from the course. Yards show when you're there.`
         : yards?.kind === "notMapped"
-          ? `Hole ${holeNo} isn't mapped in OpenStreetMap yet, so there are no yards for it.`
+          ? `Hole ${holeNo} isn't mapped in OpenStreetMap yet. Tap the middle of its green on the map to get yards.`
           : yards?.kind === "yards" && yards.weak
             ? gps.precise
               ? `Weak GPS${yards.weak.plusMinusYd !== undefined ? ` · ±${yards.weak.plusMinusYd} yd` : ""}. Yards may be off.`
@@ -204,11 +208,31 @@ export default function Round() {
               <Text style={styles.link}>Open Settings</Text>
             </Pressable>
           ) : null}
+          {yards?.kind === "notMapped" ? (
+            <Pressable onPress={openMap} style={styles.textButton} accessibilityRole="button">
+              <Text style={styles.link}>Tap the middle of the green</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 
       <View style={styles.body}>
-        {yards?.kind === "yards" ? (
+        {yards?.kind === "yards" && yards.source === "tap" ? (
+          <>
+            <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.center} yards to your tap${stale ? ", waiting for a fresh fix" : ""}`}>
+              <Text style={styles.colLabel}>YOUR TAP</Text>
+              <Text style={styles.bigNumber}>{yards.center}</Text>
+            </View>
+            <Text style={styles.sub}>
+              {stale ? "Waiting for a fresh GPS fix…" : "To the green you tapped. Move it from the map."}
+            </Text>
+            {hazard ? (
+              <Text style={[styles.hazard, stale && styles.stale]} accessibilityLabel={hazardLabel(hazard)}>
+                {hazardText(hazard)}
+              </Text>
+            ) : null}
+          </>
+        ) : yards?.kind === "yards" ? (
           <>
             {Array.isArray(pin) ? (
               <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.toPin} yards to your pin${stale ? ", waiting for a fresh fix" : ""}`}>
@@ -269,7 +293,7 @@ export default function Round() {
         {logError ? <Text style={styles.sub}>The fix log couldn&apos;t be written: {logError}</Text> : null}
         <Pressable
           style={styles.primary}
-          onPress={() => router.push({ pathname: "/round/[id]/map", params: { id: round.id } })}
+          onPress={openMap}
           accessibilityRole="button"
         >
           <Text style={styles.primaryText}>Map</Text>

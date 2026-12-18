@@ -55,8 +55,38 @@ test("a new start forgets the last round's fix", async () => {
   await flush();
   onFix({ coords: { longitude: -84, latitude: 34, accuracy: 5 }, timestamp: 1000 });
   off();
-  subscribe(jest.fn());
   expect(getFixState().fix).toBeNull();
+  subscribe(jest.fn());
   await flush();
+  expect(Location.watchPositionAsync).toHaveBeenCalledTimes(2);
+});
+
+test("the 1 s clock ticks while someone listens and stops with the last one", () => {
+  jest.useFakeTimers();
+  try {
+    const l = jest.fn();
+    const off = subscribe(l);
+    const t0 = getFixState().now;
+    jest.advanceTimersByTime(1000);
+    expect(getFixState().now).toBeGreaterThan(t0);
+    off();
+    l.mockClear();
+    jest.advanceTimersByTime(3000);
+    expect(l).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("going to the background stops the watch; coming back starts it again", async () => {
+  subscribe(jest.fn());
+  await flush();
+  const onChange = jest.mocked(AppState.addEventListener).mock.calls[0][1] as (s: string) => void;
+  onChange("background");
+  expect(remove).toHaveBeenCalledTimes(1);
+  onChange("active");
+  await flush();
+  expect(Location.requestForegroundPermissionsAsync).toHaveBeenCalledTimes(2);
   expect(Location.watchPositionAsync).toHaveBeenCalledTimes(2);
 });

@@ -29,16 +29,14 @@ const update = (next: (s: FixState) => FixState) => {
 /** First listener starts the watch, the last one to leave stops it. Exported for tests. */
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  // a fresh start, as when each screen had its own watch: no fix from an earlier round
-  if (!stopWatch) {
-    state = { allowed: null, precise: true, fix: null, now: Date.now() };
-    stopWatch = startWatch();
-  }
+  if (!stopWatch) stopWatch = startWatch();
   return () => {
     listeners.delete(listener);
     if (listeners.size || !stopWatch) return;
     stopWatch();
     stopWatch = null;
+    // forgotten now, not at the next start, so the next screen's first render has no fix from an earlier round
+    state = { allowed: null, precise: true, fix: null, now: Date.now() };
   };
 }
 

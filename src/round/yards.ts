@@ -3,6 +3,7 @@
 import {
   distanceToPolygonM,
   distanceYd,
+  type Fcb,
   type Feature,
   greenFCB,
   type HazardOnLine,
@@ -43,6 +44,8 @@ export type RoundYards =
       /** The big number: front, center or back as picked (center on the green), or the distance to a tapped pin, on the green too. */
       toPin: number;
       onGreen: boolean;
+      /** 'tap': the golfer's own tap is the green (no polygon), so center only, never on the green, and the tap is the pin. */
+      source: 'polygon' | 'tap';
       /** Set when the fix is weak: show the ± banner with this many yards (undefined when unknown). */
       weak?: { plusMinusYd?: number };
       /** No fresh fix: show the yards muted. */
@@ -56,6 +59,19 @@ export const AWAY_M = 1609.344; // 1 mile
 
 const yd = (m: number) => Math.round(m / 0.9144);
 const usable = (poly: Polygon) => (poly[0]?.length ?? 0) >= 3;
+/** A green is either a mapped polygon or the golfer's tap (a single point). */
+export const isTap = (green: Polygon | LonLat): green is LonLat => typeof green[0] === 'number';
+
+/**
+ * The hole's green: its mapped polygon; else the mapped green polygon that contains the golfer's tap;
+ * else the tap alone; undefined when the hole has neither.
+ */
+export function holeGreen(greenId: string | undefined, greens: Feature[], tap?: LonLat): Polygon | LonLat | undefined {
+  const mapped = greenId === undefined ? undefined : greens.find((g) => g.id === greenId)?.poly;
+  if (mapped) return mapped;
+  if (!tap) return undefined;
+  return greens.find((g) => pointInPolygon(tap, g.poly))?.poly ?? tap;
+}
 
 export function roundYards(args: {
   fix: Fix | null;
@@ -63,8 +79,8 @@ export function roundYards(args: {
   /** iOS Precise Location on. Off, the phone reports a rough area, so the yards are weak. */
   precise: boolean;
   outline: Polygon[];
-  /** The current hole's green, or undefined when the hole isn't mapped. */
-  green?: Polygon;
+  /** The current hole's green (see holeGreen), or undefined when the hole isn't mapped. */
+  green?: Polygon | LonLat;
   pin: Pin;
 }): RoundYards {
   const { fix, now, precise, outline, green, pin } = args;
@@ -73,22 +89,25 @@ export function roundYards(args: {
   const rings = outline.filter(usable);
   const outsideM = rings.length ? Math.min(...rings.map((poly) => distanceToPolygonM(fix.at, poly))) : 0;
   if (outsideM > AWAY_M) return { kind: 'away', miles: Math.round((outsideM / AWAY_M) * 10) / 10 };
-  if (!green || !usable(green)) return { kind: 'notMapped' };
+  if (!green || (isTap(green) ? !green.every(Number.isFinite) : !usable(green))) return { kind: 'notMapped' };
 
-  const r = greenFCB(fix.at, green);
-  const onGreen = r.front === undefined;
+  const tap = isTap(green);
+  const r: Fcb = tap ? { center: distanceYd(fix.at, green) } : greenFCB(fix.at, green);
+  const onGreen = !tap && r.front === undefined;
   const front = r.front === undefined ? undefined : Math.round(r.front);
   const back = r.back === undefined ? undefined : Math.round(r.back);
   const center = Math.round(r.center);
-  const toPin = Array.isArray(pin)
-    ? Math.round(distanceYd(fix.at, pin))
-    : onGreen
-      ? center
-      : pin === 'front'
-        ? front!
-        : pin === 'back'
-          ? back!
-          : center;
+  const toPin = tap
+    ? center
+    : Array.isArray(pin)
+      ? Math.round(distanceYd(fix.at, pin))
+      : onGreen
+        ? center
+        : pin === 'front'
+          ? front!
+          : pin === 'back'
+            ? back!
+            : center;
 
   const known = fix.accuracyM !== null && Number.isFinite(fix.accuracyM) && fix.accuracyM >= 0;
   const age = now - fix.time;
@@ -100,6 +119,7 @@ export function roundYards(args: {
     back,
     toPin,
     onGreen,
+    source: tap ? 'tap' : 'polygon',
     ...(weak ? { weak: { plusMinusYd: known ? yd(fix.accuracyM!) : undefined } } : {}),
     // a fix stamped a little in the future is clock skew, not old; a missing time is stale
     stale: !Number.isFinite(age) || age > STALE_MS,
@@ -108,17 +128,17 @@ export function roundYards(args: {
 
 /**
  * Bunkers and water along your line to today's pin, nearest reach first (see hazardsAlong).
- * The pin point: a point pin as stored; front/center/back on your line through the green (pinPoint).
- * None on the green.
+ * The pin point: the tap on a tap-only green; a point pin as stored; front/center/back on your line through the green (pinPoint).
+ * None on a mapped green.
  */
 export function hazardsInPlay(
   you: LonLat,
-  green: Polygon,
+  green: Polygon | LonLat,
   pin: Pin,
   course: { bunkers: Feature[]; water: Feature[] },
 ): HazardOnLine[] {
-  if (pointInPolygon(you, green)) return [];
-  const pinAt = Array.isArray(pin) ? pin : pinPoint(you, green, pin);
+  if (!isTap(green) && pointInPolygon(you, green)) return [];
+  const pinAt = isTap(green) ? green : Array.isArray(pin) ? pin : pinPoint(you, green, pin);
   return hazardsAlong(you, pinAt, [
     ...course.bunkers.map((f) => ({ id: f.id, kind: 'bunker' as const, poly: f.poly })),
     ...course.water.map((f) => ({ id: f.id, kind: 'water' as const, poly: f.poly })),

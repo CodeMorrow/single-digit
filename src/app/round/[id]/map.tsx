@@ -6,10 +6,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNetworkState } from "expo-network";
 import { useCourse, useRound } from "@/data/hooks";
+import { setGreenTap } from "@/data/greenTaps";
 import { setPin } from "@/data/rounds";
 import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, pointInPolygon, teeEnd } from "@/geo/geo";
 import { useFix } from "@/round/useFix";
-import { type Pin, hazardLabel, hazardText, hazardsInPlay, pointYards, roundYards } from "@/round/yards";
+import { type Pin, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, pointYards, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const RINGS_YD = [100, 50];
@@ -18,6 +19,7 @@ const latLng = (p: LonLat) => ({ latitude: p[1], longitude: p[0] });
 
 // Hole map: satellite, turned tee to green; you, the pin and rings around it.
 // A tap on the green sets the pin; any other tap measures, and tapping the measured point clears it.
+// A hole with no green: the first tap saves it (green_tap). A tap-only green: taps always measure; Move green re-taps it.
 export default function HoleMap() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: round } = useRound(id);
@@ -28,12 +30,20 @@ export default function HoleMap() {
   const db = useSQLiteContext();
   // tagged with its hole, so a point never carries over to the next hole
   const [tapped, setTapped] = useState<{ hole: number; at: LonLat } | null>(null);
+  // Move green armed for this hole: the next tap saves the green again
+  const [moving, setMoving] = useState<number | null>(null);
 
   const holes = course?.features.holes ?? [];
   const greens = course?.features.greens ?? [];
   const hole = holes.find((h) => h.index === round?.current_hole) ?? holes[0];
   const holeNo = hole?.index ?? round?.current_hole ?? 1;
-  const green = greens.find((g) => g.id === hole?.greenId)?.poly;
+  const tap = course?.taps.find((t) => t.hole === holeNo)?.at;
+  const found = holeGreen(hole?.greenId, greens, tap);
+  const tapGreen = found && isTap(found) ? found : undefined;
+  const green = found && !isTap(found) ? found : undefined;
+  // the golfer's own tap made this green (alone, or by landing in a mapped polygon): Move green can redo it
+  const fromTap = !!tap && !greens.some((g) => g.id === hole?.greenId);
+  const placing = !found || moving === holeNo;
   const pins: Record<string, Pin> = round ? JSON.parse(round.pins) : {};
   const pin = pins[holeNo] ?? "center";
   const you = gps.fix?.at;
@@ -55,10 +65,10 @@ export default function HoleMap() {
   }, [camKey]);
 
   const yards =
-    course && green
-      ? roundYards({ fix: gps.fix, now: gps.now, precise: gps.precise, outline: course.outline, green, pin })
+    course && found
+      ? roundYards({ fix: gps.fix, now: gps.now, precise: gps.precise, outline: course.outline, green: found, pin })
       : null;
-  const pinAt = !green ? undefined : Array.isArray(pin) ? pin : pinPoint(you, green, pin);
+  const pinAt = tapGreen ?? (!green ? undefined : Array.isArray(pin) ? pin : pinPoint(you, green, pin));
   const toward = you ?? (hole?.line.length ? teeEnd(hole, greens) : undefined);
   const toPin = yards?.kind === "yards" ? yards.toPin : undefined;
   const point = tapped?.hole === holeNo ? tapped.at : undefined;
@@ -67,15 +77,24 @@ export default function HoleMap() {
   const inPlay = yards?.kind === "yards" && !yards.onGreen;
   const pinKey = JSON.stringify(pin);
   const hazards = useMemo(
-    () => (inPlay && course && green && you ? hazardsInPlay(you, green, pin, course.features) : []),
+    () => (inPlay && course && found && you ? hazardsInPlay(you, found, pin, course.features) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pin is re-parsed each render; pinKey stands for it
-    [inPlay, course, green, you, pinKey],
+    [inPlay, course, found, you, pinKey],
   );
 
   const onPress = (e: MapPressEvent) => {
     const { latitude, longitude } = e.nativeEvent.coordinate;
     const at: LonLat = [longitude, latitude];
-    if (round && green && pointInPolygon(at, green)) setPin(db, round.id, holeNo, at).catch(saveFailedAlert);
+    if (!round) return;
+    if (placing) {
+      setMoving(null);
+      setTapped(null);
+      const h = holeNo;
+      setGreenTap(db, round.course_ref_id, h, at).catch((e: Error) => {
+        setMoving(h); // stay armed, so the next tap tries again
+        saveFailedAlert(e);
+      });
+    } else if (green && pointInPolygon(at, green)) setPin(db, round.id, holeNo, at).catch(saveFailedAlert);
     else setTapped({ hole: holeNo, at });
   };
 
@@ -139,6 +158,17 @@ export default function HoleMap() {
             {toPin !== undefined ? ` · ${toPin}` : ""}
           </Text>
         </View>
+        {fromTap ? (
+          <Pressable
+            style={[styles.pill, moving === holeNo && styles.pillOn]}
+            onPress={() => setMoving(moving === holeNo ? null : holeNo)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: moving === holeNo }}
+            accessibilityHint="Your next tap on the map moves the green"
+          >
+            <Text style={styles.pillText}>Move green</Text>
+          </Pressable>
+        ) : null}
       </SafeAreaView>
 
       <SafeAreaView style={styles.panel} edges={["bottom"]}>
@@ -147,8 +177,11 @@ export default function HoleMap() {
             No signal, so the satellite photo may not load. The yards still work.
           </Text>
         ) : null}
-        {!green ? <Text style={styles.body}>Hole {holeNo} isn&apos;t mapped, so there&apos;s no pin to show.</Text> : null}
-        {measured ? (
+        {placing ? (
+          <Text style={styles.body}>
+            {found ? "Tap the middle of the green to move it." : `Hole ${holeNo} isn't mapped. Tap the middle of its green.`}
+          </Text>
+        ) : measured ? (
           <Text style={styles.measured} accessibilityLiveRegion="polite">
             {[
               measured.fromYou !== undefined && `${measured.fromYou} from you`,
@@ -159,10 +192,12 @@ export default function HoleMap() {
           </Text>
         ) : (
           <Text style={styles.hint}>
-            {green ? "Tap the green to set the pin. Tap anywhere else to measure." : "Tap anywhere to measure."}
+            {green ? "Tap the green to set the pin. Tap anywhere else to measure." : "Tap anywhere to measure. Move green taps it again."}
           </Text>
         )}
-        {yards?.kind === "yards" && !yards.onGreen ? (
+        {yards?.kind === "yards" && yards.source === "tap" ? (
+          <Text style={styles.body}>{yards.center} to your tap</Text>
+        ) : yards?.kind === "yards" && !yards.onGreen ? (
           <Text style={styles.body}>
             Front {yards.front} · Center {yards.center} · Back {yards.back}
           </Text>
@@ -190,6 +225,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: color.card,
   },
+  pillOn: { borderWidth: 2, borderColor: color.green },
   pillText: { fontSize: 15, fontWeight: "600", color: color.ink },
   ringLabel: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: "#15171A" },
   ringText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },

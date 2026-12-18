@@ -1,5 +1,6 @@
-import type { LonLat, Polygon } from '../geo/geo';
-import { pointYards, roundYards, type Fix } from './yards';
+import { greenFCB, teeEnd, type Feature, type LonLat, type Polygon } from '../geo/geo';
+import { parseCourse, parseSearch, type OverpassJson } from '../sources/osm';
+import { hazardLabel, hazardText, hazardsInPlay, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -125,4 +126,55 @@ test('a measured point: yards from you and to the pin, each only when known', ()
   expect(pointYards(at(0, 0), undefined, at(0, 50))).toEqual({ fromYou: undefined, toPin: yd(50) });
   expect(pointYards(at(0, 0), at(0, -100), undefined)).toEqual({ fromYou: yd(100), toPin: undefined });
   expect(pointYards(at(0, 0), at(0, 0), at(0, 0))).toEqual({ fromYou: 0, toPin: 0 });
+});
+
+describe('hazardsInPlay', () => {
+  const sand = (id: string, poly: Polygon): Feature => ({ id, poly });
+  // you 150 m south of the green's center; a bunker 10 m right of the front, one left of the line behind you
+  const you = at(0, -150);
+  const course = { bunkers: [sand('right', rect(20, -10, 10, 10)), sand('behind', rect(0, -200, 10, 10))], water: [] };
+
+  test('lists what is along your line to the pin, not what is behind you', () => {
+    const list = hazardsInPlay(you, green, 'center', course);
+    expect(list.map((h) => h.id)).toEqual(['right']);
+    expect(hazardText(list[0])).toBe(`Bunker right · reach ${yd(135)} · carry ${yd(145)}`);
+  });
+  test('water first on a tie, and "in the way" when the line crosses it', () => {
+    const pond = rect(0, -100, 40, 10);
+    const list = hazardsInPlay(you, green, 'center', { bunkers: [sand('b', pond)], water: [sand('w', pond)] });
+    expect(list.map((h) => h.kind)).toEqual(['water', 'bunker']);
+    expect(hazardText(list[0])).toBe(`Water in the way · reach ${yd(45)} · carry ${yd(55)}`);
+  });
+  test('a point pin is used as stored', () => {
+    // pin far left of the green: the line no longer passes the right-side bunker within 20 yd
+    expect(hazardsInPlay(you, green, at(-200, 0), course)).toEqual([]);
+    // a pin on the green's right edge brings a bunker 27 m right of center into play (the center line misses it)
+    const wide = { bunkers: [sand('far right', rect(32, 0, 10, 10))], water: [] };
+    expect(hazardsInPlay(you, green, 'center', wide)).toEqual([]);
+    expect(hazardsInPlay(you, green, at(10, 0), wide).map((h) => h.id)).toEqual(['far right']);
+  });
+  test('the spoken label has words for the dots', () => {
+    const [h] = hazardsInPlay(you, green, 'center', course);
+    expect(hazardLabel(h)).toBe(`Bunker on the right, reach ${yd(135)} yards, carry ${yd(145)} yards`);
+  });
+  test('none on the green', () => {
+    expect(hazardsInPlay(at(0, 5), green, 'center', course)).toEqual([]);
+  });
+
+  test('Miracle Hill hole 5, from its tee end: one greenside bunker, on the right', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest loads the JSON fixtures
+    const fixture = (name: string): OverpassJson => require(`../../test/fixtures/osm/${name}.json`);
+    const refs = parseSearch(fixture('search')).find((h) => h.name === 'Miracle Hill Golf Course')!.refs;
+    const geo = parseCourse(fixture('miracle-hill'), refs);
+    const hole = geo.holes.find((h) => h.ref === '5')!;
+    const g = geo.greens.find((f) => f.id === hole.greenId)!.poly;
+    const tee = teeEnd(hole, geo.greens);
+    const list = hazardsInPlay(tee, g, 'center', geo);
+    const greenside = list.filter((h) => h.reachYd > greenFCB(tee, g).front! - 20);
+    expect(greenside).toHaveLength(1);
+    expect(greenside[0]).toMatchObject({ kind: 'bunker', side: 'right', inTheWay: false });
+    // the fixture also maps a fairway bunker on the left, 13 m off the hole line, before the green
+    expect(list[0]).toMatchObject({ kind: 'bunker', side: 'left' });
+    expect(list).toHaveLength(2);
+  });
 });

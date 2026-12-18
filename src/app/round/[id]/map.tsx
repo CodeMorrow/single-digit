@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import MapView, { Circle, type MapPressEvent, Marker } from "react-native-maps";
 import { useSQLiteContext } from "expo-sqlite";
@@ -9,7 +9,7 @@ import { useCourse, useRound } from "@/data/hooks";
 import { setPin } from "@/data/rounds";
 import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, pointInPolygon, teeEnd } from "@/geo/geo";
 import { useFix } from "@/round/useFix";
-import { type Pin, pointYards, roundYards } from "@/round/yards";
+import { type Pin, hazardLabel, hazardText, hazardsInPlay, pointYards, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const RINGS_YD = [100, 50];
@@ -63,6 +63,14 @@ export default function HoleMap() {
   const toPin = yards?.kind === "yards" ? yards.toPin : undefined;
   const point = tapped?.hole === holeNo ? tapped.at : undefined;
   const measured = point && pointYards(point, you, pinAt);
+  // worked out per fix, not per 1 s tick
+  const inPlay = yards?.kind === "yards" && !yards.onGreen;
+  const pinKey = JSON.stringify(pin);
+  const hazards = useMemo(
+    () => (inPlay && course && green && you ? hazardsInPlay(you, green, pin, course.features) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pin is re-parsed each render; pinKey stands for it
+    [inPlay, course, green, you, pinKey],
+  );
 
   const onPress = (e: MapPressEvent) => {
     const { latitude, longitude } = e.nativeEvent.coordinate;
@@ -159,6 +167,11 @@ export default function HoleMap() {
             Front {yards.front} · Center {yards.center} · Back {yards.back}
           </Text>
         ) : null}
+        {hazards.map((h) => (
+          <Text key={h.id} style={styles.body} accessibilityLabel={hazardLabel(h)}>
+            {hazardText(h)}
+          </Text>
+        ))}
         <Text style={styles.attribution}>© OpenStreetMap contributors · Apple Maps</Text>
       </SafeAreaView>
     </View>

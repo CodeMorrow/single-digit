@@ -26,15 +26,16 @@ export function fixLog(roundId: string): (entry: object) => Promise<void> {
     const run = (queues.get(roundId) ?? Promise.resolve()).then(async () => {
       if (stopped.has(roundId)) return;
       const file = fixLogFile(roundId);
-      const line = JSON.stringify(entry) + "\n"; // ASCII (numbers and keys), so length = bytes
+      const line = JSON.stringify(entry) + "\n";
+      const bytes = new TextEncoder().encode(line).length;
       let size = sizes.get(roundId);
       if (size === undefined) {
         if (!file.exists) file.create();
         size = file.size;
       }
-      if (size + line.length > FIX_LOG_CAP) throw new Error("The fix log is full (20 MB).");
+      if (size + bytes > FIX_LOG_CAP) throw new Error("The fix log is full (20 MB).");
       await file.write(line, { append: true });
-      sizes.set(roundId, size + line.length);
+      sizes.set(roundId, size + bytes);
     });
     queues.set(roundId, run.catch(() => {}));
     return run;

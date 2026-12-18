@@ -290,7 +290,7 @@ export function hazardsAlong(you: LonLat, pin: LonLat, hazards: HazardInput[]): 
         crosses = true;
         along.push(t);
       }
-      // shortcut: samples each edge every EDGE_STEP_M, so reach and carry can be off by up to that much; exact clipping if a laser test says it matters.
+      // shortcut: samples each edge every EDGE_STEP_M, so reach and carry can be off by up to that much and an edge within ~1 m of the corridor's boundary can be missed; exact clipping if a laser test says it matters.
       const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / EDGE_STEP_M));
       for (let k = 0; k <= n; k++) {
         const q: XY = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];

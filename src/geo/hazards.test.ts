@@ -54,7 +54,19 @@ test('a bunker behind you is dropped', () => {
 test('past the pin: 15 yd stays, 30 yd is dropped', () => {
   const past = (y: number) => rect(-5, 200 + y * 0.9144, 5, 200 + y * 0.9144 + 4);
   expect(one(bunker('b15', past(15)))).toHaveLength(1);
-  expect(one(bunker('b30', past(30)))).toEqual([]);
+  expect(one(bunker('b30', past(30)))).toEqual([]);  expect(one(bunker('b19', past(19)))).toHaveLength(1);
+  expect(one(bunker('b21', past(21)))).toEqual([]);
+});
+
+test('near the far end of the line only (past its round end): still counts', () => {
+  const [h] = one(bunker('b', rect(10, 216, 14, 226)));
+  expect(h).toMatchObject({ side: 'right', inTheWay: false });
+  expect(h.reachYd).toBeCloseTo(yd(216), 1);
+});
+
+test('a pin on top of you, or a ring under 3 points: nothing', () => {
+  expect(hazardsAlong(YOU, YOU, [bunker('b', rect(-10, 95, 10, 105))])).toEqual([]);
+  expect(one(bunker('b', [[at(0, 100), at(1, 100)]]))).toEqual([]);
 });
 
 test('standing in a bunker: reach 0, in the way', () => {

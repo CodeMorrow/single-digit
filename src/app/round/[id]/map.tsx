@@ -5,12 +5,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNetworkState } from "expo-network";
 import { useCourse, useRound } from "@/data/hooks";
-import { centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, teeEnd } from "@/geo/geo";
+import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, teeEnd } from "@/geo/geo";
 import { useFix } from "@/round/useFix";
 import { type Pin, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
-const M_PER_YD = 0.9144;
 const RINGS_YD = [100, 50];
 const latLng = (p: LonLat) => ({ latitude: p[1], longitude: p[0] });
 
@@ -39,7 +38,7 @@ export default function HoleMap() {
       : course?.outline[0]
         ? { center: centroid(course.outline[0]), heading: 0, altitude: 1500 }
         : undefined;
-  const camera = cam && { center: latLng(cam.center), heading: cam.heading, pitch: 0, altitude: cam.altitude, zoom: 0 };
+  const camera = cam && { center: latLng(cam.center), heading: cam.heading, pitch: 0, altitude: cam.altitude };
 
   // re-aim only when the hole changes, not on every GPS tick
   const camKey = cam ? `${holeNo}:${cam.center.join(",")}` : "";

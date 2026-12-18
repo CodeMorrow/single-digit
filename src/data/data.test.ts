@@ -5,6 +5,7 @@ import { migrations } from "./migrations";
 import { courseRefFor, getCourse, PLAYING_HERE, removeCourse, saveCourse, savedCourses } from "./courses";
 import { parseCourse, parseSearch } from "../sources/osm";
 import { greenTaps, setGreenTap } from "./greenTaps";
+import { courseHeights, saveHeights } from "./elevation";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -236,6 +237,17 @@ test("deleting a round deletes its fix log, and only its own", async () => {
   await expect(deleteRound(db, "no-log")).resolves.toBeUndefined();
 });
 
+test("a version 2 database gains the elevation table and keeps its green taps", async () => {
+  const { db } = memoryDb();
+  await migrate(db, migrations.slice(0, 2));
+  const courseId = await courseRefFor(db, miracleHill);
+  await setGreenTap(db, courseId, 1, [-96.1, 41.29]);
+  await expect(courseHeights(db, courseId)).rejects.toThrow(/no such table/);
+  await migrate(db);
+  expect(await greenTaps(db, courseId)).toEqual([{ hole: 1, at: [-96.1, 41.29] }]);
+  expect(await courseHeights(db, courseId)).toEqual(new Map());
+});
+
 test("an older database upgrades in place and keeps its rows", async () => {
   const { db, raw } = memoryDb();
   await migrate(db, migrations.slice(0, 1));
@@ -295,4 +307,60 @@ test("green taps survive removing the course from the phone", async () => {
   await removeCourse(db, id);
   expect(await saveCourse(db, miracleHit, miracleGeo)).toBe(id);
   expect(await greenTaps(db, id)).toEqual([{ hole: 1, at: [-96.1, 41.29] }]);
+});
+
+// 3 columns × 2 rows, so a swap of the two shows
+const GRID = { origin: [-96.1, 41.27] as [number, number], stepM: 10, cols: 3, rows: 2, m: [318.2, null, 317.8, 319, 320, null] };
+
+test("heights save per hole, read back by OSM hole id with their nulls, and a re-save replaces them", async () => {
+  const { db, raw, courseId } = await setup();
+  const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  const seen: [string, boolean][] = [];
+  const off = onChange((t) => seen.push([t, inTransaction]));
+  await saveHeights(db, courseId, "way/1", GRID);
+  await saveHeights(db, courseId, "way/2", { ...GRID, m: [1, 2, 3, 4, 5, 6] });
+  await saveHeights(db, other, "way/1", { ...GRID, m: [5, 6, 7, 8, 9, 10] });
+  raw.exec("UPDATE elevation SET saved_at = '2026-01-01T00:00:00.000Z'");
+  await saveHeights(db, courseId, "way/1", { ...GRID, m: [null, null, null, 300, null, null] });
+  off();
+  expect(seen).toEqual(Array(4).fill(["elevation", false]));
+  const mine = await courseHeights(db, courseId);
+  expect([...mine.keys()].sort()).toEqual(["way/1", "way/2"]);
+  expect(mine.get("way/1")).toEqual({ ...GRID, m: [null, null, null, 300, null, null] });
+  expect(mine.get("way/2")).toEqual({ ...GRID, m: [1, 2, 3, 4, 5, 6] });
+  expect((await courseHeights(db, other)).get("way/1")?.m).toEqual([5, 6, 7, 8, 9, 10]);
+  expect(raw.prepare("SELECT count(*) AS n FROM elevation").get()).toEqual({ n: 3 });
+  const row = raw.prepare("SELECT saved_at FROM elevation WHERE hole_id = 'way/1' AND course_ref_id = ?").get(courseId) as { saved_at: string };
+  expect(Date.parse(row.saved_at)).toBeGreaterThan(Date.now() - 60_000); // the re-save moved it on
+});
+
+test("a grid whose cells don't match its size writes nothing", async () => {
+  const { db, courseId } = await setup();
+  const seen: string[] = [];
+  const off = onChange((t) => seen.push(t));
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, m: [1, 2, 3, 4, 5] })).rejects.toThrow("5 cells, not 3 × 2");
+  await expect(saveHeights(db, courseId, "way/1", { ...GRID, m: [1, 2, 3, 4, 5, 6, 7] })).rejects.toThrow("7 cells, not 3 × 2");
+  off();
+  expect(seen).toEqual([]);
+  expect(await courseHeights(db, courseId)).toEqual(new Map());
+});
+
+test("remove from phone deletes the course's heights, not another course's, and not while a round there plays", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  await saveHeights(db, id, "way/1", GRID);
+  await saveHeights(db, other, "way/1", GRID);
+  const round = await teeOff(db, id);
+  await expect(removeCourse(db, id)).rejects.toThrow(PLAYING_HERE);
+  expect((await courseHeights(db, id)).size).toBe(1);
+  await endRound(db, round);
+  const seen: string[] = [];
+  const off = onChange((t) => seen.push(t));
+  await removeCourse(db, id);
+  off();
+  expect(seen).toContain("elevation");
+  expect(await courseHeights(db, id)).toEqual(new Map());
+  expect((await courseHeights(db, other)).size).toBe(1);
 });

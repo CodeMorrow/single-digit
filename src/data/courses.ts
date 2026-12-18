@@ -135,7 +135,7 @@ export async function getCourse(db: Db, id: string): Promise<SavedCourseDetail |
 export const PLAYING_HERE = "A round on this course is playing";
 
 /**
- * Remove from phone: deletes the cached map (course, course_geo). The course_ref stays, so rounds played here keep
+ * Remove from phone: deletes the cached map (course, course_geo, elevation). The course_ref stays, so rounds played here keep
  * their course. Refused while a round on this course is playing; the check and the delete share one transaction.
  */
 export async function removeCourse(db: Db, id: string): Promise<void> {
@@ -145,9 +145,11 @@ export async function removeCourse(db: Db, id: string): Promise<void> {
       id,
     );
     if (playing) throw new Error(PLAYING_HERE);
+    await txn.runAsync("DELETE FROM elevation WHERE course_ref_id = ?", id);
     await txn.runAsync("DELETE FROM course_geo WHERE course_ref_id = ?", id);
     await txn.runAsync("DELETE FROM course WHERE course_ref_id = ?", id);
   });
   emitChange("course");
   emitChange("course_geo");
+  emitChange("elevation");
 }

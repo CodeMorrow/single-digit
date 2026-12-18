@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { removeCourse } from "@/data/courses";
+import { fetchHeights, holesWithoutHeights } from "@/data/elevation";
 import { useCourse, usePlayingRound } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
 import { color } from "@/theme";
@@ -30,6 +31,10 @@ export default function Course() {
       : greens.length > 0
         ? "Greens only: no hole lines mapped yet"
         : "Not mapped: no holes or greens in OpenStreetMap";
+
+  const withLines = holes.filter((h) => h.line.length).length;
+  const have = withLines - holesWithoutHeights(holes, course.heights).length;
+  const getRest = () => fetchHeights(db, course.id, course.features).catch(() => {}); // a stop shows as the same line again
 
   const openRound = (roundId: string) => router.push({ pathname: "/round/[id]", params: { id: roundId } });
   const start = async () => {
@@ -78,6 +83,16 @@ export default function Course() {
         <View style={styles.card}>
           <Text style={styles.body}>{coverage}</Text>
           <Text style={styles.muted}>Saved · {mb(course.bytes)} · works without signal</Text>
+          {course.fetching ? (
+            <Text style={styles.muted}>Heights {Math.min(have + 1, withLines)} of {withLines}…</Text>
+          ) : have < withLines ? (
+            <>
+              <Text style={styles.muted}>Heights for {have} of {withLines} holes</Text>
+              <Pressable onPress={getRest} style={styles.textButton} accessibilityRole="button">
+                <Text style={styles.link}>Get the rest</Text>
+              </Pressable>
+            </>
+          ) : null}
         </View>
         {playingHere ? (
           <Text style={styles.muted}>Remove from phone is off while a round on this course is open.</Text>

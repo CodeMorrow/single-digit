@@ -279,7 +279,12 @@ export default function Round() {
                     accessibilityLabel={`${label.toLowerCase()} ${value} yards${stale ? ", waiting for a fresh fix" : ""}`}
                   >
                     <Text style={[styles.colLabel, selected && styles.onGreenFill]}>{label}</Text>
-                    <Text style={[p === "center" && !Array.isArray(pin) ? styles.bigNumber : styles.number, selected && styles.onGreenFill]}>
+                    {/* one line, shrunk to the column: three digits at 64 pt are wider than a third of a phone */}
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[p === "center" && !Array.isArray(pin) ? styles.bigNumber : styles.number, selected && styles.onGreenFill]}
+                    >
                       {value}
                     </Text>
                   </Pressable>
@@ -407,6 +412,7 @@ const styles = StyleSheet.create({
   col: {
     flex: 1,
     minHeight: 120,
+    paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,

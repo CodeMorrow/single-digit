@@ -3,6 +3,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { type Db, type Table, onChange } from "./db";
 import { getCourse, savedCourses } from "./courses";
 import { greenTaps } from "./greenTaps";
+import { withPlaceholderHoles } from "../sources/osm";
 import { getRound, playingRound } from "./rounds";
 
 // Query on mount, and again when the data layer says one of these tables changed.
@@ -35,12 +36,15 @@ export const useSavedCourses = () => useLive(savedCourses, COURSE_TABLES);
 
 const COURSE_AND_TAP_TABLES = [...COURSE_TABLES, "green_tap"] as const;
 
-/** The saved course plus the golfer's green taps (`taps`, one per hole number at most). */
+/** The saved course plus the golfer's green taps (`taps`, one per hole number at most); no hole lines gets placeholder holes. */
 export function useCourse(id: string) {
   const load = useCallback(
     async (db: Db) => {
       const course = await getCourse(db, id);
-      return course && { ...course, taps: await greenTaps(db, id) };
+      if (!course) return course;
+      const { features, tags } = course;
+      const holes = withPlaceholderHoles(features.holes, features.greens, tags);
+      return { ...course, features: { ...features, holes }, taps: await greenTaps(db, id) };
     },
     [id],
   );

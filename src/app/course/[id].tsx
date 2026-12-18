@@ -25,7 +25,7 @@ export default function Course() {
   const { holes, greens } = course.features;
   const mapped = holes.filter((h) => h.greenId).length;
   const coverage =
-    holes.length > 0
+    holes.some((h) => h.line.length) // placeholder holes (greens, no lines) have none
       ? `${holes.length} holes mapped${mapped < holes.length ? ` · ${holes.length - mapped} without a green` : ""}`
       : greens.length > 0
         ? "Greens only: no hole lines mapped yet"

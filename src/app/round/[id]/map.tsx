@@ -48,11 +48,13 @@ export default function HoleMap() {
   const pin = pins[holeNo] ?? "center";
   const you = gps.fix?.at;
 
-  // a course with no hole lines gets a north-up view of the whole course
+  // no hole line: north-up on the green once it's tapped, else on the whole course
   const cam =
     hole && hole.line.length
       ? holeCamera(teeEnd(hole, greens), greenEnd(hole, greens))
-      : course?.outline[0]
+      : found
+        ? { center: isTap(found) ? found : centroid(found), heading: 0, altitude: 300 }
+        : course?.outline[0]
         ? { center: centroid(course.outline[0]), heading: 0, altitude: 1500 }
         : undefined;
   const camera = cam && { center: latLng(cam.center), heading: cam.heading, pitch: 0, altitude: cam.altitude };

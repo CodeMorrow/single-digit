@@ -149,6 +149,7 @@ test("a saved course reads back whole, and saving again replaces it under the sa
   const id = await saveCourse(db, miracleHit, miracleGeo);
   const course = await getCourse(db, id);
   expect(course?.name).toBe("Miracle Hill Golf Course");
+  expect(course?.tags).toEqual(miracleGeo.tags); // read back for the placeholder holes' `holes` tag
   expect(course?.features.holes).toHaveLength(18);
   expect(course?.features.holes.every((h) => h.greenId)).toBe(true);
   expect(course?.bytes).toBeGreaterThan(10_000);

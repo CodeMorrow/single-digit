@@ -41,6 +41,18 @@ export type CourseHit = {
 
 export type Hole = HoleLine & { index: number; par?: number; strokeIndex?: number; greenId?: string };
 
+/**
+ * Greens but no hole lines (Field Club): a stand-in list of n holes from OSM's `holes` tag, else 18, each with no line,
+ * no green and no par, so the arrows and picker work and every hole reads as not mapped. Run when the course is read,
+ * so courses saved before this get it too. Courses with hole lines, or with no greens either, are left as they are.
+ */
+export function withPlaceholderHoles(holes: Hole[], greens: Feature[], tags: Record<string, string>): Hole[] {
+  if (holes.length || !greens.length) return holes;
+  const tag = Number(tags.holes);
+  const n = Number.isInteger(tag) && tag > 0 ? tag : 18;
+  return Array.from({ length: n }, (_, i) => ({ id: `placeholder-${i + 1}`, index: i + 1, line: [] }));
+}
+
 export type CourseGeo = {
   /** The course polygons' own OSM tags (name, holes, access...), merged. */
   tags: Record<string, string>;

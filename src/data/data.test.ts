@@ -269,7 +269,15 @@ test("a re-tap replaces the hole's green tap in one transaction, and keeps the o
       `INSERT INTO green_tap (id, course_ref_id, hole_index, lon, lat, created_at, updated_at) VALUES ('x', '${courseId}', 7, 0, 0, '', '')`,
     ),
   ).toThrow(/UNIQUE/);
+  // refused taps write nothing and send no event
+  const before = await greenTaps(db, courseId);
+  const off2 = onChange((t) => seen.push([t, inTransaction]));
   await expect(setGreenTap(db, courseId, 7, [NaN, 41.29])).rejects.toThrow("no position");
+  await expect(setGreenTap(db, courseId, 7, [-96.1, Infinity])).rejects.toThrow("no position");
+  await expect(setGreenTap(db, courseId, 7.5, [-96.1, 41.29])).rejects.toThrow("Not a hole number");
+  off2();
+  expect(seen).toHaveLength(3);
+  expect(await greenTaps(db, courseId)).toEqual(before);
   expect(await greenTaps(db, "other course")).toEqual([]);
   // a re-tap on another course's hole 7 leaves this course's hole 7 alone
   const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });

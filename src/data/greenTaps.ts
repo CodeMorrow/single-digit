@@ -4,10 +4,11 @@ import { type Db, emitChange, newId, now } from "./db";
 export type GreenTap = { hole: number; at: LonLat };
 
 /**
- * Saves the golfer's tap as hole `hole`'s green. A re-tap soft-deletes the old one first, in the same transaction:
+ * Saves the golfer's tap as hole `hole`'s green (`hole` = the hole number, as the round's pins use). A re-tap soft-deletes the old one first, in the same transaction:
  * the unique index allows one live tap per hole, so that order matters.
  */
 export async function setGreenTap(db: Db, courseRefId: string, hole: number, at: LonLat): Promise<void> {
+  if (!Number.isInteger(hole)) throw new Error(`Not a hole number: ${hole}`);
   if (!at.every(Number.isFinite)) throw new Error("That tap had no position");
   const t = now();
   await db.withExclusiveTransactionAsync(async (txn) => {

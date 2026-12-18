@@ -12,6 +12,7 @@ import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointA
 import { useFix } from "@/round/useFix";
 import { type Pin, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, pointYards, roundYards } from "@/round/yards";
 import { color } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
 
 const RINGS_YD = [100, 50];
 const saveFailedAlert = (e: Error) => Alert.alert("That couldn't be saved", e.message);
@@ -26,6 +27,8 @@ export default function HoleMap() {
   const { data: course } = useCourse(round?.course_ref_id ?? "");
   const gps = useFix();
   const net = useNetworkState();
+  const noSignal = net.isConnected === false ? "No signal, so the satellite photo may not load. The yards still work." : null;
+  useAnnounce(noSignal);
   const map = useRef<MapView>(null);
   const db = useSQLiteContext();
   // tagged with its hole, so a point never carries over to the next hole
@@ -175,11 +178,7 @@ export default function HoleMap() {
       </SafeAreaView>
 
       <SafeAreaView style={styles.panel} edges={["bottom"]}>
-        {net.isConnected === false ? (
-          <Text style={styles.note} accessibilityRole="alert">
-            No signal, so the satellite photo may not load. The yards still work.
-          </Text>
-        ) : null}
+        {noSignal ? <Text style={styles.note}>{noSignal}</Text> : null}
         {placing ? (
           <Text style={styles.body}>
             {found ? "Tap the middle of the green to move it." : `Hole ${holeNo} isn't mapped. Tap the middle of its green.`}

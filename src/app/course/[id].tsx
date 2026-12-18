@@ -21,13 +21,38 @@ export default function Course() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   useAnnounce(failed);
+  const remove = () =>
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: `Remove ${course?.name ?? "this course"} from this phone?`,
+        message:
+          "The map and yardages for this course are deleted. Rounds played here stay. You can save it again from Search when you have signal.",
+        options: ["Remove from phone", "Keep it"],
+        cancelButtonIndex: 1,
+      },
+      async (i) => {
+        if (i !== 0) return;
+        try {
+          await removeCourse(db, id);
+          router.back();
+        } catch (e) {
+          setFailed(`The course couldn't be removed: ${(e as Error).message}`);
+        }
+      },
+    );
+
   if (error)
     return (
       <View style={styles.pad}>
-        <Text style={styles.body}>This course couldn&apos;t be read. Go back and open it again; if that fails, close the app and open it again.</Text>
+        <Text style={styles.body}>This course couldn&apos;t be read. Go back and open it again; if it still fails, remove it from the phone and save it again from Search.</Text>
         <Text selectable style={styles.detail}>
           {error.message}
         </Text>
+        {/* a damaged saved map would otherwise block the only way to delete it */}
+        <Pressable onPress={remove} style={styles.textButton} accessibilityRole="button">
+          <Text style={styles.link}>Remove from phone</Text>
+        </Pressable>
+        {failed ? <Text style={styles.muted}>{failed}</Text> : null}
       </View>
     );
   if (course === undefined) return null;
@@ -65,26 +90,6 @@ export default function Course() {
       setBusy(false);
     }
   };
-  const remove = () =>
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: `Remove ${course.name} from this phone?`,
-        message:
-          "The map and yardages for this course are deleted. Rounds played here stay. You can save it again from Search when you have signal.",
-        options: ["Remove from phone", "Keep it"],
-        cancelButtonIndex: 1,
-      },
-      async (i) => {
-        if (i !== 0) return;
-        try {
-          await removeCourse(db, course.id);
-          router.back();
-        } catch (e) {
-          setFailed(`The course couldn't be removed: ${(e as Error).message}`);
-        }
-      },
-    );
-
   const playingHere = playing?.course_ref_id === course.id;
   return (
     <View style={styles.screen}>

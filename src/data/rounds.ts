@@ -66,9 +66,11 @@ async function updatePlaying(db: Db, id: string, set: string, ...params: (string
 export const setHole = (db: Db, id: string, hole: number) => updatePlaying(db, id, "current_hole = ?", hole);
 
 // json_set in SQL, so two quick taps on different holes can't overwrite each other.
-export const setPin = (db: Db, id: string, hole: number, pin: Pin) =>
+export const setPin = async (db: Db, id: string, hole: number, pin: Pin) => {
+  if (!Number.isInteger(hole)) throw new Error(`Not a hole number: ${hole}`);
   // json(?) so a tapped [lon, lat] is stored as a JSON array, not as text
-  updatePlaying(db, id, "pins = json_set(pins, ?, json(?))", `$."${hole}"`, JSON.stringify(pin));
+  return updatePlaying(db, id, "pins = json_set(pins, ?, json(?))", `$."${hole}"`, JSON.stringify(pin));
+};
 
 export const endRound = (db: Db, id: string) => updatePlaying(db, id, "status = 'done', ended_at = ?", now());
 

@@ -438,10 +438,20 @@ test("heights fetch hole by hole; a stop at hole 8 keeps 1–7, and the rerun fe
   g.m.forEach((v, cell) => expect(v).toBe(cells.includes(cell) ? 300 + cells.indexOf(cell) : null));
 
   asked.length = 0;
-  await fetchHeights(db, id, { holes: holes18, greens: [] }, { getSamples: async (p) => (asked.push(holeOf(p)), p.map(() => null)) });
+  await fetchHeights(db, id, { holes: holes18, greens: [] }, { getSamples: async (p) => (asked.push(holeOf(p)), p.map(() => 1)) });
   expect(asked).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   expect((await courseHeights(db, id)).size).toBe(18);
   expect(fetchingHeights(id)).toBe(false);
+});
+
+test("a hole whose heights all come back empty isn't saved, so the next fetch asks again", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  const holes = holes18.slice(0, 2);
+  // hole 1: nothing; hole 2: one point has a height
+  await fetchHeights(db, id, { holes, greens: [] }, { getSamples: async (p) => p.map((_, i) => (holeOf(p) === 2 && i === 0 ? 300 : null)) });
+  expect(holesWithoutHeights(holes, await courseHeights(db, id)).map((h) => h.index)).toEqual([1]);
 });
 
 test("heights skip holes with no line, count only current hole ids, and use the hole's green", async () => {

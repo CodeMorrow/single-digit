@@ -154,8 +154,9 @@ export default function HoleMap() {
         <Pressable style={styles.pill} onPress={() => router.back()} accessibilityRole="button">
           <Text style={styles.pillText}>‹ Yardage</Text>
         </Pressable>
-        <View style={styles.pill} accessible accessibilityLabel={`Hole ${holeNo}${toPin !== undefined ? `, ${toPin} yards to the pin` : ""}`}>
-          <Text style={styles.pillText}>
+        {/* the one pill that may shrink, so ‹ Yardage and Move green always fit on a 375 pt phone */}
+        <View style={[styles.pill, styles.shrink]} accessible accessibilityLabel={`Hole ${holeNo}${toPin !== undefined ? `, ${toPin} yards to the pin` : ""}`}>
+          <Text style={styles.pillText} numberOfLines={1}>
             Hole {holeNo}
             {toPin !== undefined ? ` · ${toPin}` : ""}
           </Text>
@@ -217,17 +218,17 @@ export default function HoleMap() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.map },
-  top: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", padding: 12 },
+  top: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", gap: 8, padding: 12 },
   pill: {
     minHeight: 44,
-    paddingHorizontal: 16,
-    marginHorizontal: 12,
+    paddingHorizontal: 14,
     marginTop: 8,
     borderRadius: 22,
     justifyContent: "center",
     backgroundColor: color.card,
   },
   pillOn: { borderWidth: 2, borderColor: color.green },
+  shrink: { flexShrink: 1 },
   pillText: { fontSize: 15, fontWeight: "600", color: color.ink },
   ringLabel: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: "#15171A" },
   ringText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF" },

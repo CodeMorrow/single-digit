@@ -21,7 +21,15 @@ export default function Course() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   useAnnounce(failed);
-  if (error) return <Text style={[styles.body, styles.pad]}>This course couldn&apos;t be read: {error.message}</Text>;
+  if (error)
+    return (
+      <View style={styles.pad}>
+        <Text style={styles.body}>This course couldn&apos;t be read. Go back and open it again; if that fails, close the app and open it again.</Text>
+        <Text selectable style={styles.detail}>
+          {error.message}
+        </Text>
+      </View>
+    );
   if (course === undefined) return null;
   if (course === null) return <Text style={[styles.body, styles.pad]}>This course isn&apos;t on the phone any more.</Text>;
 
@@ -106,7 +114,14 @@ export default function Course() {
       </ScrollView>
       <SafeAreaView edges={["bottom"]} style={styles.footer}>
         {failed ? <Text style={styles.muted}>{failed}</Text> : null}
-        {playingError ? <Text style={styles.muted}>Open rounds couldn&apos;t be read: {playingError.message}</Text> : null}
+        {playingError ? (
+          <>
+            <Text style={styles.muted}>Open rounds couldn&apos;t be read. Close the app and open it again.</Text>
+            <Text selectable style={styles.detail}>
+              {playingError.message}
+            </Text>
+          </>
+        ) : null}
         {playing && !playingHere ? (
           <Text style={styles.muted}>Your open round is at {playing.course_name}.</Text>
         ) : null}
@@ -150,5 +165,6 @@ const styles = StyleSheet.create({
   card: { backgroundColor: color.card, borderColor: color.line, borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },
   body: { fontSize: 15, color: color.ink },
   muted: { fontSize: 14, color: color.muted },
+  detail: { fontSize: 12, color: color.muted },
   attribution: { fontSize: 11, color: color.muted },
 });

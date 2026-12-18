@@ -14,7 +14,8 @@ import { type Pin, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, poi
 import { color } from "@/theme";
 
 const RINGS_YD = [100, 50];
-const saveFailedAlert = (e: Error) => Alert.alert("That couldn't be saved", e.message);
+const saveFailedAlert = (e: Error) =>
+  Alert.alert("That couldn't be saved", `Try again. If it keeps failing, close the app and open it again.\n\n${e.message}`);
 const latLng = (p: LonLat) => ({ latitude: p[1], longitude: p[0] });
 
 // Hole map: satellite, turned tee to green; you, the pin and rings around it.

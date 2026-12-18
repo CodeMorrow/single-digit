@@ -13,7 +13,7 @@ const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 // Play: resume card, search and saved courses.
 export default function Play() {
   const { data: courses, error } = useSavedCourses();
-  useAnnounce(error && `Saved courses couldn't be read: ${error.message}`);
+  useAnnounce(error && "Saved courses couldn't be read. Close the app and open it again.");
   const { data: playing } = usePlayingRound();
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
@@ -25,7 +25,14 @@ export default function Play() {
         </Pressable>
       </Link>
       <Text style={styles.heading}>Saved on this phone</Text>
-      {error && <Text style={styles.muted}>Saved courses couldn&apos;t be read: {error.message}</Text>}
+      {error && (
+        <>
+          <Text style={styles.muted}>Saved courses couldn&apos;t be read. Nothing was deleted. Close the app and open it again.</Text>
+          <Text selectable style={styles.detail}>
+            {error.message}
+          </Text>
+        </>
+      )}
       <FlatList
         data={courses ?? []}
         keyExtractor={(c) => c.id}
@@ -118,6 +125,7 @@ const styles = StyleSheet.create({
   searchText: { fontSize: 15, color: color.muted },
   heading: { fontSize: 15, fontWeight: "700", color: color.ink },
   muted: { fontSize: 14, color: color.muted },
+  detail: { fontSize: 12, color: color.muted },
   row: {
     minHeight: 52,
     flexDirection: "row",

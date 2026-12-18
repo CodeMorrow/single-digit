@@ -376,10 +376,10 @@ export default function Round() {
   );
 }
 
-// The banner under the header, said by VoiceOver when it appears or its kind changes; not again each time the
-// ± yards or miles in it change, which can be every fix.
+// The banner under the header, said by VoiceOver when it appears or changes; not again when only its live figures
+// change (the "· ±N yd" clause, which also comes and goes, and "N mi"), which can be every fix. A new hole number is said.
 function Note({ text, children }: { text: string; children: React.ReactNode }) {
-  useAnnounce(text, text.replace(/\d+(\.\d+)?/g, "#"));
+  useAnnounce(text, text.replace(/ · ±\d+ yd|[\d.]+ mi/g, ""));
   return (
     <View style={styles.note}>
       <Text style={styles.noteText}>{text}</Text>

@@ -61,6 +61,21 @@ test('a locationId out of range is ignored', async () => {
   expect(Object.keys(m)).toEqual(['0']); // no stray "-1" or "0.5" key either
 });
 
+test('odd entries read as no data, never as 0 m', async () => {
+  fetchMock.mockResolvedValueOnce(
+    ok({
+      samples: [null, { locationId: 0, value: null }, { locationId: 1, value: '' }, { locationId: 2, value: true }, { locationId: '3', value: '5' }, { locationId: 4, value: 301 }],
+    }),
+  );
+  expect(await getSamples([[-96, 41], [-96, 41], [-96, 41], [-96, 41], [-96, 41]], deps())).toEqual([null, null, null, null, 301]);
+});
+
+test('a 4xx stops at once, with no retry', async () => {
+  fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => '' });
+  await expect(getSamples([[-96, 41]], deps())).rejects.toMatchObject({ kind: 'http' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
 test('over 1,000 points: split into requests, heights kept in order', async () => {
   const points: LonLat[] = Array.from({ length: 2 * MAX_POINTS + 500 }, (_, i) => [i, 0]);
   // answer each point's height as its longitude, so the order can be checked

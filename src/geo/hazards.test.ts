@@ -1,4 +1,4 @@
-import { hazardsAlong, pointAtYd, distanceM, type HazardInput, type LonLat, type Polygon } from './geo';
+import { distanceToPolygonM, distanceYd, greenFCB, hazardsAlong, holeCamera, pinPoint, pointAtYd, teeEnd, distanceM, type HazardInput, type LonLat, type Polygon } from './geo';
 
 // Same made-up frame as geo.test.ts: metres east/north of an origin near Omaha.
 const O: LonLat = [-96.0, 41.25];
@@ -94,4 +94,37 @@ test('a lake that wraps around: its far arms are outside the corridor and do not
   expect(h.inTheWay).toBe(true);
   expect(h.reachYd).toBeCloseTo(yd(100), 1);
   expect(h.carryYd).toBeCloseTo(yd(110), 1);
+});
+
+describe('hole map helpers', () => {
+  const green = rect(-10, 190, 10, 210);
+  test('teeEnd is the other end, for lines drawn either way', () => {
+    const greens = [{ id: 'g', poly: green }];
+    expect(teeEnd({ id: 'h', line: [YOU, at(0, 200)] }, greens)).toEqual(YOU);
+    expect(teeEnd({ id: 'h', line: [at(0, 200), YOU] }, greens)).toEqual(YOU);
+  });
+  test('holeCamera: hole north means heading 0, centered between tee and green', () => {
+    const cam = holeCamera(YOU, at(0, 200));
+    expect(cam.heading).toBeCloseTo(0, 3);
+    expect(distanceM(cam.center, at(0, 100))).toBeLessThan(0.01);
+    expect(cam.altitude).toBeCloseTo(440, 0);
+    expect(holeCamera(YOU, at(0, 20)).altitude).toBe(200);
+    expect(holeCamera(YOU, at(200, 0)).heading).toBeCloseTo(90, 1);
+  });
+  test('pinPoint: front and back sit on the green edge on your line, center on the centroid', () => {
+    expect(distanceM(pinPoint(YOU, green, 'front'), at(0, 190))).toBeLessThan(0.05);
+    expect(distanceM(pinPoint(YOU, green, 'back'), at(0, 210))).toBeLessThan(0.05);
+    expect(distanceM(pinPoint(YOU, green, 'center'), at(0, 200))).toBeLessThan(0.05);
+    expect(distanceM(pinPoint(undefined, green, 'front'), at(0, 200))).toBeLessThan(0.05);
+    expect(distanceM(pinPoint(at(0, 195), green, 'back'), at(0, 200))).toBeLessThan(0.05);
+  });
+  test('pinPoint from off to the side: front and back on your line, at greenFCB distances', () => {
+    const you = at(60, 0);
+    const r = greenFCB(you, green);
+    for (const p of ['front', 'back'] as const) {
+      const pt = pinPoint(you, green, p);
+      expect(distanceYd(you, pt)).toBeCloseTo(r[p]!, 1);
+      expect(distanceToPolygonM(pt, green)).toBeLessThan(0.05); // on the edge
+    }
+  });
 });

@@ -50,7 +50,7 @@ export function useFix(): FixState {
         }));
         if (!perm.granted) return;
         const s = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.High, distanceInterval: 1 },
+          { accuracy: Location.Accuracy.High },
           (l) =>
             alive &&
             setState((st) => ({

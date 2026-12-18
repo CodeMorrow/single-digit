@@ -199,6 +199,8 @@ test("tee off copies par per hole; hole, pin and end only change a playing round
   await setPin(db, id, 4, [-96.01, 41.25]);
   r = await getRound(db, id);
   expect(JSON.parse(r!.pins)).toEqual({ "2": "back", "3": "front", "4": [-96.01, 41.25] });
+  // the hole number goes into a JSON path, so only whole numbers get in
+  await expect(setPin(db, id, 1.5, "front")).rejects.toThrow("Not a hole number");
   await endRound(db, id);
   await setHole(db, id, 9);
   r = await getRound(db, id);

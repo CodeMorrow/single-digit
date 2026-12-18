@@ -1,4 +1,4 @@
-// Color tokens from the design rules. Screens use token names only, so dark is a swap later.
+// Color tokens from the design rules. Screens use token names only, so the palette can be swapped.
 export const light = {
   paper: "#F6F5EF",
   card: "#FFFFFF",
@@ -31,5 +31,5 @@ export const dark: typeof light = {
   map: "#2E4630",
 };
 
-// shortcut: light only for now (design rules); follow the phone's setting when dark turns on.
+// shortcut: light only (design rules); follow the phone's setting when dark is added.
 export const color = light;

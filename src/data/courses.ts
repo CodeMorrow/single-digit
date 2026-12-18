@@ -51,7 +51,7 @@ export async function courseRefFor(db: Db, c: NewCourseRef): Promise<string> {
 
 /**
  * A split course (several polygons) is keyed by its smallest OSM ref, so the same pieces always give the same key.
- * shortcut: if mappers merge or split the pieces later, the key can change; refresh should re-link by centroid.
+ * shortcut: if mappers merge or split the pieces later, the key can change; re-link by centroid when that happens.
  */
 export function courseKey(refs: OsmRef[]): OsmRef {
   return [...refs].sort((a, b) => a.osmType.localeCompare(b.osmType) || a.osmId - b.osmId)[0];

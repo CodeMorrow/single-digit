@@ -1,5 +1,5 @@
 // Fix log: the field-test record. One JSON object per line, one file per round,
-// in the app's documents folder; the Round screen shares it from there. A replay test is meant to run it through yards.ts.
+// in the app's documents folder; the Round screen shares it from there.
 import { File, Paths } from "expo-file-system";
 
 export const fixLogFile = (roundId: string) => new File(Paths.document, `fix-log-${roundId}.jsonl`);

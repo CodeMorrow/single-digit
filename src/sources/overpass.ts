@@ -41,7 +41,7 @@ export async function overpass(query: string, { sleep = wait, clock = Date.now }
     } catch (e) {
       if (!(e instanceof FetchError)) throw e;
       last = e;
-      // offline won't change in seconds; a timeout used ~55 s of the 60, so a retry would get only the rest
+      // offline won't change in seconds; a timeout used ~55 s of the 60, so a retry (even on the other instance) would get only the rest
       if (e.kind === 'offline' || e.kind === 'timeout') throw e;
     }
   }

@@ -264,7 +264,8 @@ describe('withPlaceholderHoles', () => {
   test("n holes from OSM's holes tag, else 18", () => {
     expect(withPlaceholderHoles([], greens, { holes: '9' }).map((h) => h.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(withPlaceholderHoles([], greens, { holes: '27' })).toHaveLength(27);
-    for (const holes of ['', '0', '-9', '9;18', '9.5', 'nine']) expect(withPlaceholderHoles([], greens, { holes })).toHaveLength(18);
+    expect(withPlaceholderHoles([], greens, { holes: '72' })).toHaveLength(72);
+    for (const holes of ['', '0', '-9', '9;18', '9.5', 'nine', '73', '100000']) expect(withPlaceholderHoles([], greens, { holes })).toHaveLength(18);
     expect(withPlaceholderHoles([], greens, {})[17]).toEqual({ id: 'placeholder-18', index: 18, line: [] });
   });
   test('holes with lines, or no greens at all, are left as they are', () => {

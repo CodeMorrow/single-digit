@@ -49,7 +49,8 @@ export type Hole = HoleLine & { index: number; par?: number; strokeIndex?: numbe
 export function withPlaceholderHoles(holes: Hole[], greens: Feature[], tags: Record<string, string>): Hole[] {
   if (holes.length || !greens.length) return holes;
   const tag = Number(tags.holes);
-  const n = Number.isInteger(tag) && tag > 0 ? tag : 18;
+  // over 72 is a mapping error (big clubs tag 54), not a hole count
+  const n = Number.isInteger(tag) && tag > 0 && tag <= 72 ? tag : 18;
   return Array.from({ length: n }, (_, i) => ({ id: `placeholder-${i + 1}`, index: i + 1, line: [] }));
 }
 

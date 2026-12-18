@@ -32,7 +32,7 @@ export type RoundYards =
       stale: boolean;
     };
 
-/** Claude's numbers, to check on the course (docs/architecture.md). */
+/** Claude's numbers, to check on the course. */
 export const WEAK_ACCURACY_M = 12;
 export const STALE_MS = 10_000;
 export const AWAY_M = 1609.344; // 1 mile

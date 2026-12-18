@@ -1,4 +1,4 @@
-// Fix log: the field-test record (docs/architecture.md › Round). One JSON object per line, one file per round,
+// Fix log: the field-test record. One JSON object per line, one file per round,
 // in the app's documents folder; the Round screen shares it from there. Step 5 replays it through yards.ts.
 import { File, Paths } from "expo-file-system";
 

@@ -2,11 +2,11 @@
 
 An offline-first golf caddie for iPhone, built with Expo. Front, center and back yards from your phone's GPS, plays-like distances, a fast scorecard, range logging and on-phone swing checks. Everything stays on the phone, and the course data is free and open: OpenStreetMap for hole maps, USGS and Open-Meteo for elevation and weather.
 
-Status: first slice in progress (search a course, save it for offline, tee off, live front/center/back yards). See [docs/architecture.md](docs/architecture.md).
+Status: first slice in progress (search a course, save it for offline, tee off, live front/center/back yards).
 
 ## Run it
 
-Needs Node 22 (`.nvmrc`). Desk work runs in Expo Go (SDK 58) on an iPhone; on the course the app runs from a local Release build (`npx expo run:ios --configuration Release --device`), see [docs/architecture.md](docs/architecture.md) › "Expo Go vs real builds".
+Needs Node 22 (`.nvmrc`). Desk work runs in Expo Go (SDK 58) on an iPhone; on the course the app runs from a local Release build (`npx expo run:ios --configuration Release --device`).
 
 ```sh
 npm ci
@@ -18,11 +18,6 @@ Checks, as CI runs them:
 ```sh
 npm run typecheck && npm run lint && npm test
 ```
-
-## Docs
-
-- [docs/architecture.md](docs/architecture.md): stack, folders, data layer, course fetch, geometry, the first slice
-- [docs/design.md](docs/design.md): colors, type, components, screen patterns, data and storage rules
 
 ## Data
 

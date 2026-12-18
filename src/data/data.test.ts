@@ -186,6 +186,10 @@ test("tee off copies par per hole; hole, pin and end only change a playing round
   expect(JSON.parse(r!.pars!)).toEqual([4, 3, null]);
   expect(r?.current_hole).toBe(2);
   expect(JSON.parse(r!.pins)).toEqual({ "2": "back", "3": "front" });
+  // a tapped pin is stored as a JSON array beside the string pins
+  await setPin(db, id, 4, [-96.01, 41.25]);
+  r = await getRound(db, id);
+  expect(JSON.parse(r!.pins)).toEqual({ "2": "back", "3": "front", "4": [-96.01, 41.25] });
   await endRound(db, id);
   await setHole(db, id, 9);
   r = await getRound(db, id);

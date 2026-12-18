@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSQLiteContext } from "expo-sqlite";
 import { type Db, type Table, onChange } from "./db";
 import { getCourse, savedCourses } from "./courses";
@@ -35,30 +35,32 @@ const COURSE_TABLES = ["course_ref", "course", "course_geo"] as const;
 
 export const useSavedCourses = () => useLive(savedCourses, COURSE_TABLES);
 
-const COURSE_AND_TAP_TABLES = [...COURSE_TABLES, "green_tap", "elevation"] as const;
+const COURSE_AND_TAP_TABLES = [...COURSE_TABLES, "green_tap"] as const;
+const HEIGHT_TABLES = ["elevation"] as const;
 
 /**
  * The saved course plus the golfer's green taps (`taps`, one per hole number at most), its saved `heights` by hole id and
- * whether they are `fetching`; no hole lines gets placeholder holes.
+ * whether they are `fetching`; no hole lines gets placeholder holes. Heights load on their own, so a heights fetch
+ * (one event per hole) doesn't re-read and re-parse the whole course each time.
  */
 export function useCourse(id: string) {
-  const load = useCallback(
+  const loadCourse = useCallback(
     async (db: Db) => {
       const course = await getCourse(db, id);
       if (!course) return course;
       const { features, tags } = course;
       const holes = withPlaceholderHoles(features.holes, features.greens, tags);
-      return {
-        ...course,
-        features: { ...features, holes },
-        taps: await greenTaps(db, id),
-        heights: await courseHeights(db, id),
-        fetching: fetchingHeights(id),
-      };
+      return { ...course, features: { ...features, holes }, taps: await greenTaps(db, id) };
     },
     [id],
   );
-  return useLive(load, COURSE_AND_TAP_TABLES);
+  const loadHeights = useCallback(async (db: Db) => ({ heights: await courseHeights(db, id), fetching: fetchingHeights(id) }), [id]);
+  const c = useLive(loadCourse, COURSE_AND_TAP_TABLES);
+  const h = useLive(loadHeights, HEIGHT_TABLES);
+  const error = c.error ?? h.error;
+  // one object per load, not per render, so screens' memos keyed on it stay put
+  const data = useMemo(() => (c.data === null ? null : c.data && h.data && { ...c.data, ...h.data }), [c.data, h.data]);
+  return error ? { error } : { data };
 }
 
 const ROUND_TABLES = ["round"] as const;

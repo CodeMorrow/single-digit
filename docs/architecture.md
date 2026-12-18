@@ -180,7 +180,7 @@ Finishes build-order step 1, "Course plus GPS". Planned before slice 1's walk, s
   - **Which hazards count:** a bunker or water polygon counts if the segment from you to 20 yd past the pin crosses its outer ring, or if any **edge** of the outer ring comes within **20 yd** of that segment (edges, as `distanceToPolygonM` measures, so long edges aren't missed).
   - **Islands:** inner rings are ignored. The outer ring alone decides crossing, reach and carry.
   - **Reach and carry** = the smallest and largest projection onto the line of the outer ring's points **that lie within the 20 yd corridor**, plus the line's crossing points, in yd from you, clamped at 0. That way a lake that wraps around doesn't overstate the carry. Standing in the hazard gives reach 0.
-  - **Dropped:** a hazard whose carry is 0 (behind you). When you're on the green, no hazards are worked out.
+  - **Dropped:** a hazard whose carry is 0 (behind you), or whose reach is more than 20 yd past the pin (its edge can still be within 20 yd of the line's end). When you're on the green, no hazards are worked out.
   - **Side:** the sign of the cross product of you→pin and you→centroid, in a local east/north plane: positive = left. "In the way" when the segment crosses it, and the screen then says "in the way" instead of left or right.
   - **Shown:** the Round screen shows the **one** with the nearest reach (water first when the reach is equal). The map panel lists them all.
 - **Auto hole change.** A hole's **tee end** = the end of its hole line that isn't the green end (`greenEnd` already handles lines drawn backwards).

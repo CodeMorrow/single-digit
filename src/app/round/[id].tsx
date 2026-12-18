@@ -8,7 +8,7 @@ import { endRound, setHole, setPin } from "@/data/rounds";
 import { nextHoleAt } from "@/geo/geo";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
-import { type FcbPin, type Fix, type Pin, canAutoChange, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, roundYards } from "@/round/yards";
+import { type FcbPin, type Fix, type Pin, canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, isTap, playsLikeShown, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const PINS: { pin: FcbPin; label: string }[] = [
@@ -56,6 +56,14 @@ export default function Round() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pin is re-parsed each render; pinKey stands for it
     [inPlay, course, green, gps.fix, pinKey],
   );
+  // heights at you and the pin for the fix log, and the plays-like card from them
+  const grid = hole && course?.heights.get(hole.id);
+  const heights = useMemo(
+    () => gps.fix && heightsFt(gps.fix.at, green, pin, grid),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pin is re-parsed each render; pinKey stands for it
+    [gps.fix, green, pinKey, grid],
+  );
+  const playsLike = yards && heights ? playsLikeShown(yards, heights) : undefined;
 
   // One log line per new fix, with what the screen showed for it (this effect also runs on the 1 s tick).
   const logged = useRef<Fix | null>(null);
@@ -80,6 +88,8 @@ export default function Round() {
       // so a replay can rebuild a tap-only hole
       ...(green ? (isTap(green) ? { green: "tap", tap: green } : { green: "polygon" }) : {}),
       shown: yards,
+      youFt: heights?.youFt ?? null,
+      pinFt: heights?.pinFt ?? null,
     };
     log(line).then(
       () => setLogError(undefined),
@@ -95,7 +105,7 @@ export default function Round() {
     // logged now, not after the save, so it sits right after the fix line that caused it (the replay checks that pair)
     log({ kind: "hole", from: holeNo, to, by: "auto", t: f.time }).catch((e: Error) => setLogError(e.message));
     setHole(db, round.id, to).catch(saveFailedAlert);
-  }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, log, round, course, db]);
+  }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, heights, log, round, course, db]);
 
   if (roundError || courseError)
     return <Message text={`This round couldn't be read: ${(roundError ?? courseError)!.message}`} />;
@@ -181,6 +191,17 @@ export default function Round() {
               : "Precise Location is off, so yards are rough. Turn it on in Settings › Single Digit › Location."
             : null;
   const stale = yards?.kind === "yards" && yards.stale;
+  const playsLikeCard = playsLike ? (
+    <View
+      style={[styles.playsLike, (stale || (yards?.kind === "yards" && yards.weak)) && styles.stale]}
+      accessible
+      accessibilityLabel={`Plays like ${playsLike.yd} yards, ${playsLike.text}${stale ? ", waiting for a fresh fix" : ""}`}
+    >
+      <Text style={[styles.colLabel, styles.onGreenFill]}>PLAYS LIKE</Text>
+      <Text style={styles.playsLikeNumber}>{playsLike.yd}</Text>
+      <Text style={styles.playsLikeText}>{playsLike.text}</Text>
+    </View>
+  ) : null;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -245,6 +266,7 @@ export default function Round() {
             <Text style={styles.sub}>
               {stale ? "Waiting for a fresh GPS fix…" : "To the green you tapped. Move it from the map."}
             </Text>
+            {playsLikeCard}
             {hazard ? (
               <Text style={[styles.hazard, stale && styles.stale]} accessibilityLabel={hazardLabel(hazard)}>
                 {hazardText(hazard)}
@@ -302,6 +324,7 @@ export default function Round() {
                     ? "Pin set on the map. Tap front, center or back to change it."
                     : "Tap front, center or back to set today's pin"}
             </Text>
+            {playsLikeCard}
             {hazard ? (
               <Text style={[styles.hazard, stale && styles.stale]} accessibilityLabel={hazardLabel(hazard)}>
                 {hazardText(hazard)}
@@ -331,6 +354,7 @@ export default function Round() {
           </Pressable>
         </View>
         <Text style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
+        {playsLike ? <Text style={styles.attribution}>Elevation: USGS 3DEP</Text> : null}
       </View>
     </SafeAreaView>
   );
@@ -426,6 +450,10 @@ const styles = StyleSheet.create({
   number: { fontSize: 40, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
   bigNumber: { fontSize: 64, fontWeight: "800", color: color.ink, fontVariant: ["tabular-nums"] },
   onGreenFill: { color: "#FFFFFF" },
+  // the one solid green card (design: plays-like 44 / 700)
+  playsLike: { alignItems: "center", padding: 12, borderRadius: 16, backgroundColor: color.green },
+  playsLikeNumber: { fontSize: 44, fontWeight: "700", color: "#FFFFFF", fontVariant: ["tabular-nums"] },
+  playsLikeText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
   hazard: { fontSize: 17, fontWeight: "600", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
   // muted: an old fix (phone was locked, or no update for 10 s) until a fresh one arrives
   stale: { opacity: 0.45 },

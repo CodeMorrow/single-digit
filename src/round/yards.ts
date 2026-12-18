@@ -8,11 +8,14 @@ import {
   greenFCB,
   type HazardOnLine,
   hazardsAlong,
+  heightAt,
+  type HeightGrid,
   type LonLat,
   pinPoint,
   pointInPolygon,
   type Polygon,
 } from '../geo/geo';
+import { playsLikeText, playsLikeYd } from '../golf/playsLike';
 
 /** A measured point on the map: yards from you and to the pin, each when known. */
 export const pointYards = (point: LonLat, you?: LonLat, pin?: LonLat) => ({
@@ -126,9 +129,29 @@ export function roundYards(args: {
   };
 }
 
+/** Today's pin as a point: the tap on a tap-only green; a point pin as stored; front/center/back on your line through the green (pinPoint). */
+export const pinAt = (you: LonLat, green: Polygon | LonLat, pin: Pin): LonLat =>
+  isTap(green) ? green : Array.isArray(pin) ? pin : pinPoint(you, green, pin);
+
+/** Heights in feet at you and at today's pin (pinAt), from the hole's saved grid; null where it has none (no grid, off the strip, no green). */
+export function heightsFt(you: LonLat, green: Polygon | LonLat | undefined, pin: Pin, grid?: HeightGrid) {
+  const ft = (p: LonLat) => {
+    const m = grid ? heightAt(grid, p) : null;
+    return m === null ? null : m / 0.3048;
+  };
+  return { youFt: ft(you), pinFt: green ? ft(pinAt(you, green, pin)) : null };
+}
+
+/** The plays-like card: the big number plus the rise, and its line ("+4 uphill"). None on the green or without a height at both ends. */
+export function playsLikeShown(y: RoundYards, h: { youFt: number | null; pinFt: number | null }) {
+  if (y.kind !== 'yards' || y.onGreen || h.youFt === null || h.pinFt === null) return undefined;
+  const rise = h.pinFt - h.youFt;
+  return { yd: playsLikeYd(y.toPin, rise), text: playsLikeText(rise) };
+}
+
 /**
  * Bunkers and water along your line to today's pin, nearest reach first (see hazardsAlong).
- * The pin point: the tap on a tap-only green; a point pin as stored; front/center/back on your line through the green (pinPoint).
+ * The pin point is pinAt.
  * None on a mapped green.
  */
 export function hazardsInPlay(
@@ -138,8 +161,7 @@ export function hazardsInPlay(
   course: { bunkers: Feature[]; water: Feature[] },
 ): HazardOnLine[] {
   if (!isTap(green) && pointInPolygon(you, green)) return [];
-  const pinAt = isTap(green) ? green : Array.isArray(pin) ? pin : pinPoint(you, green, pin);
-  return hazardsAlong(you, pinAt, [
+  return hazardsAlong(you, pinAt(you, green, pin), [
     ...course.bunkers.map((f) => ({ id: f.id, kind: 'bunker' as const, poly: f.poly })),
     ...course.water.map((f) => ({ id: f.id, kind: 'water' as const, poly: f.poly })),
   ]);

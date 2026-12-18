@@ -7,6 +7,7 @@ import { courseRefFor, getCourse, PLAYING_HERE, removeCourse, saveCourse, savedC
 import { parseCourse, parseSearch } from "../sources/osm";
 import { greenTaps, setGreenTap } from "./greenTaps";
 import { courseHeights, fetchHeights, fetchingHeights, holesWithoutHeights, saveHeights } from "./elevation";
+import { fixLog } from "../round/fixLog";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -24,6 +25,10 @@ jest.mock("expo-file-system", () => ({
     delete() {
       mockFiles.delete(this.name);
     }
+    create() {
+      mockFiles.add(this.name);
+    }
+    async write() {}
   },
 }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
@@ -236,6 +241,17 @@ test("deleting a round deletes its fix log, and only its own", async () => {
   await deleteRound(db, id);
   expect([...mockFiles]).toEqual(["fix-log-other.jsonl"]);
   await expect(deleteRound(db, "no-log")).resolves.toBeUndefined();
+});
+
+test("a fix logged during or after the delete doesn't bring the log back", async () => {
+  const { db, courseId } = await setup();
+  const id = await teeOff(db, courseId);
+  const log = fixLog(id);
+  const during = log({ kind: "fix" });
+  await deleteRound(db, id);
+  await during;
+  await log({ kind: "fix" });
+  expect(mockFiles.has(`fix-log-${id}.jsonl`)).toBe(false);
 });
 
 test("a version 2 database gains the elevation table and keeps its green taps", async () => {

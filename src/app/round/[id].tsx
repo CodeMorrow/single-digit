@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCourse, useRound } from "@/data/hooks";
-import { endRound, setHole, setPin } from "@/data/rounds";
+import { deleteRound, endRound, setHole, setPin } from "@/data/rounds";
 import { nextHoleAt } from "@/geo/geo";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
@@ -139,12 +139,28 @@ export default function Round() {
   const close = () =>
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        options: ["Pause, finish later", "End round", "Keep playing"],
-        cancelButtonIndex: 2,
+        options: ["Pause, finish later", "End round", "Delete round", "Keep playing"],
+        cancelButtonIndex: 3,
       },
       (i) => {
         if (i === 0) router.dismissTo("/");
         if (i === 1) endRound(db, round.id).then(() => router.dismissTo("/"), saveFailedAlert);
+        if (i === 2) confirmDelete();
+      },
+    );
+  const confirmDelete = () =>
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: "Delete this round?",
+        message: `Your round at ${course.name} and its GPS fix log are deleted from this phone. This can't be undone. The course stays saved.`,
+        options: ["Delete round", "Keep it"],
+        cancelButtonIndex: 1,
+      },
+      (i) => {
+        if (i !== 0) return;
+        // leave first; deleteRound stops the fix log before deleting the file, so a late fix can't recreate it
+        router.dismissTo("/");
+        deleteRound(db, round.id).catch((e: Error) => Alert.alert("That couldn't be deleted", e.message));
       },
     );
   const addLaser = () =>

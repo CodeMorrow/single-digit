@@ -1,6 +1,6 @@
 import { centroid, distanceM, greenFCB, heightGridPoints, pinPoint, teeEnd, type Feature, type HeightGrid, type LonLat, type Polygon } from '../geo/geo';
 import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
-import { canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix } from './yards';
+import { autoHoleTo, canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -339,5 +339,42 @@ describe('heights and plays-like', () => {
     expect(h.pinFt! - h.youFt!).toBeCloseTo(5.79, 2); // 1.76 m: about 1,042 ft at the tee, 1,048 ft at the pin
     const y = roundYards({ fix: { at: tee, accuracyM: 5, time: NOW }, now: NOW, precise: true, outline: geo.outline, green: poly, pin: 'center' });
     expect(playsLikeShown(y, h)).toEqual({ yd: (y as { toPin: number }).toPin + 2, text: '+2 uphill' });
+  });
+});
+
+describe('autoHoleTo', () => {
+  // hole 1 plays north to a green at 300; hole 2's tee end is 100 m east of it
+  const features = {
+    holes: [
+      { id: 'h1', index: 1, greenId: 'g1', line: [at(0, 0), at(0, 300)] },
+      { id: 'h2', index: 2, greenId: 'g2', line: [at(100, 300), at(100, 600)] },
+    ],
+    tees: [] as Feature[],
+    greens: [
+      { id: 'g1', poly: rect(0, 300, 20, 20) },
+      { id: 'g2', poly: rect(100, 600, 20, 20) },
+    ],
+  };
+  const shown = { kind: 'yards', center: 300, toPin: 300, onGreen: false, source: 'polygon', stale: false } as const;
+  const onTee2 = { at: at(100, 300), yards: shown, holeNo: 1, now: NOW, features };
+
+  test('a good fix on the next tee moves you on', () => {
+    expect(autoHoleTo(onTee2)).toBe(2);
+  });
+  test('not on the next tee: no change', () => {
+    expect(autoHoleTo({ ...onTee2, at: at(0, 150) })).toBeUndefined();
+  });
+  test('weak, stale or no yards: no change', () => {
+    expect(autoHoleTo({ ...onTee2, yards: { ...shown, weak: {} } })).toBeUndefined();
+    expect(autoHoleTo({ ...onTee2, yards: { ...shown, stale: true } })).toBeUndefined();
+    expect(autoHoleTo({ ...onTee2, yards: { kind: 'noFix' } })).toBeUndefined();
+  });
+  test('within 2 minutes of a hand pick: no change; after it: change', () => {
+    expect(autoHoleTo({ ...onTee2, lastHandAt: NOW - 119_999 })).toBeUndefined();
+    expect(autoHoleTo({ ...onTee2, lastHandAt: NOW - 120_000 })).toBe(2);
+  });
+  test('not twice from the hole an auto change already left', () => {
+    expect(autoHoleTo({ ...onTee2, autoFrom: 1 })).toBeUndefined();
+    expect(autoHoleTo({ ...onTee2, autoFrom: 2 })).toBe(2);
   });
 });

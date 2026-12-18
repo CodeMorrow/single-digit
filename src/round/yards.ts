@@ -11,6 +11,7 @@ import {
   heightAt,
   type HeightGrid,
   type LonLat,
+  nextHoleAt,
   pinPoint,
   pointInPolygon,
   type Polygon,
@@ -182,3 +183,23 @@ export const HAND_HOLD_MS = 120_000;
 
 /** Whether the round screen may call nextHoleAt: not within HAND_HOLD_MS of a hand pick. No hand pick yet (or a restart): yes. */
 export const canAutoChange = (now: number, lastHandAt?: number) => lastHandAt === undefined || now - lastHandAt >= HAND_HOLD_MS;
+
+/**
+ * The hole to change to on this fix, or undefined: good fixes only (yards shown, not weak, not stale), not within
+ * HAND_HOLD_MS of a hand pick, not a second time from the hole an auto change already left (`autoFrom`), and only
+ * when nextHoleAt moves you on.
+ */
+export function autoHoleTo(a: {
+  at: LonLat;
+  yards: RoundYards;
+  holeNo: number;
+  now: number;
+  lastHandAt?: number;
+  autoFrom?: number;
+  features: { holes: Parameters<typeof nextHoleAt>[2]; tees: Feature[]; greens: Feature[] };
+}): number | undefined {
+  if (a.yards.kind !== 'yards' || a.yards.weak || a.yards.stale) return undefined;
+  if (!canAutoChange(a.now, a.lastHandAt) || a.autoFrom === a.holeNo) return undefined;
+  const to = nextHoleAt(a.at, a.holeNo, a.features.holes, a.features.tees, a.features.greens);
+  return to === a.holeNo ? undefined : to;
+}

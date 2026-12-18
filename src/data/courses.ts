@@ -57,7 +57,15 @@ export function courseKey(refs: OsmRef[]): OsmRef {
   return [...refs].sort((a, b) => a.osmType.localeCompare(b.osmType) || a.osmId - b.osmId)[0];
 }
 
-/** Writes a fetched course in one transaction: course_ref (created or re-used), course and course_geo. */
+const holeIds = (f: Pick<CourseFeatures, "holes">) => JSON.stringify(f.holes.map((h) => h.id));
+
+/**
+ * Writes a fetched course in one transaction: course_ref (created or re-used), course and course_geo. Green taps are
+ * keyed by hole number, so a re-save drops them when the holes (OSM ids in play order) changed or the old map won't
+ * parse: a renumbered hole would otherwise show another hole's tapped green.
+ * shortcut: after Remove there's no old map to compare, so taps are kept (they survive a wiped cache); store hole ids
+ * on green_tap if renumbering after a Remove turns up.
+ */
 export async function saveCourse(db: Db, hit: CourseHit, geo: CourseGeo): Promise<string> {
   const key = courseKey(hit.refs);
   const { tags, outline, ...features } = geo;
@@ -66,6 +74,7 @@ export async function saveCourse(db: Db, hit: CourseHit, geo: CourseGeo): Promis
   const bytes = [...cols, featuresJson].reduce((n, s) => n + s.length, 0);
   const t = now();
   let saved = { id: "", created: false };
+  let tapsDropped = false;
   await db.withExclusiveTransactionAsync(async (txn) => {
     saved = await insertCourseRef(txn, {
       osm_type: key.osmType,
@@ -83,6 +92,24 @@ export async function saveCourse(db: Db, hit: CourseHit, geo: CourseGeo): Promis
       bytes,
       t,
     );
+    const prev = await txn.getFirstAsync<{ features: string }>("SELECT features FROM course_geo WHERE course_ref_id = ?", saved.id);
+    let sameHoles = true; // no old map (first save, or after Remove): nothing to compare, taps kept
+    if (prev) {
+      try {
+        sameHoles = holeIds(JSON.parse(prev.features)) === holeIds(features);
+      } catch {
+        sameHoles = false; // unparseable old map: treat as changed
+      }
+    }
+    if (!sameHoles) {
+      const { changes } = await txn.runAsync(
+        "UPDATE green_tap SET deleted_at = ?, updated_at = ? WHERE course_ref_id = ? AND deleted_at IS NULL",
+        t,
+        t,
+        saved.id,
+      );
+      tapsDropped = changes > 0;
+    }
     await txn.runAsync(
       `INSERT INTO course_geo (course_ref_id, features, saved_at) VALUES (?, ?, ?)
        ON CONFLICT (course_ref_id) DO UPDATE SET features = excluded.features, saved_at = excluded.saved_at`,
@@ -95,6 +122,7 @@ export async function saveCourse(db: Db, hit: CourseHit, geo: CourseGeo): Promis
   if (saved.created) emitChange("course_ref");
   emitChange("course");
   emitChange("course_geo");
+  if (tapsDropped) emitChange("green_tap");
   return saved.id;
 }
 

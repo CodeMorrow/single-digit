@@ -185,6 +185,33 @@ test("save emits its change events after the commit, and none when it fails", as
   expect(raw.prepare("SELECT count(*) AS n FROM course_ref").get()).toEqual({ n: 1 });
 });
 
+test("a re-save drops green taps when the holes changed order or the old map won't parse", async () => {
+  const { db, raw } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  await setGreenTap(db, id, 7, [-96.1, 41.29]);
+  await saveCourse(db, miracleHit, miracleGeo);
+  expect(await greenTaps(db, id)).toEqual([{ hole: 7, at: [-96.1, 41.29] }]);
+  const seen: string[] = [];
+  const off = onChange((t) => seen.push(t));
+  // holes renumbered on OSM (play order gives the numbers): the tap would land on another hole, so it goes
+  const [a, b, ...rest] = miracleGeo.holes;
+  const swapped = { ...miracleGeo, holes: [b, a, ...rest].map((h, i) => ({ ...h, index: i + 1 })) };
+  await saveCourse(db, miracleHit, swapped);
+  expect(await greenTaps(db, id)).toEqual([]);
+  expect(seen).toContain("green_tap");
+  // holes changed again but no taps left: no green_tap event
+  seen.length = 0;
+  await saveCourse(db, miracleHit, miracleGeo);
+  off();
+  expect(seen).not.toContain("green_tap");
+  // an old map that won't parse can't be compared either
+  await setGreenTap(db, id, 7, [-96.1, 41.29]);
+  raw.prepare("UPDATE course_geo SET features = '{' WHERE course_ref_id = ?").run(id);
+  await saveCourse(db, miracleHit, miracleGeo);
+  expect(await greenTaps(db, id)).toEqual([]);
+});
+
 test("tee off copies par per hole; hole, pin and end only change a playing round", async () => {
   const { db, courseId } = await setup();
   const id = await teeOff(db, courseId, [4, 3, null]);

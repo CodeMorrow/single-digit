@@ -101,8 +101,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.ink,
   },
   resume: { minHeight: 60, borderRadius: 14, padding: 14, justifyContent: "center", backgroundColor: color.green },
-  resumeText: { fontSize: 17, fontWeight: "700", color: "#FFFFFF" },
-  resumeSub: { fontSize: 14, color: "#FFFFFF" },
+  resumeText: { fontSize: 17, fontWeight: "700", color: color.onGreen },
+  resumeSub: { fontSize: 14, color: color.onGreen },
   screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20, gap: 14 },
   title: { fontSize: 28, fontWeight: "700", color: color.ink, marginTop: 8 },
   search: {

@@ -445,7 +445,7 @@ const styles = StyleSheet.create({
   link: { fontSize: 15, fontWeight: "600", color: color.green },
   textButton: { minHeight: 44, justifyContent: "center" },
   primary: { minHeight: 56, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
-  primaryText: { fontSize: 17, fontWeight: "700", color: "#FFFFFF" },
+  primaryText: { fontSize: 17, fontWeight: "700", color: color.onInk },
   body: { flex: 1, justifyContent: "center", paddingHorizontal: 20, gap: 12 },
   body15: { fontSize: 15, color: color.ink },
   block: { flexDirection: "row", gap: 8 },
@@ -465,11 +465,11 @@ const styles = StyleSheet.create({
   colLabel: { fontSize: 13, fontWeight: "700", color: color.green },
   number: { fontSize: 40, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
   bigNumber: { fontSize: 64, fontWeight: "800", color: color.ink, fontVariant: ["tabular-nums"] },
-  onGreenFill: { color: "#FFFFFF" },
+  onGreenFill: { color: color.onGreen },
   // the one solid green card (design: plays-like 44 / 700)
   playsLike: { alignItems: "center", padding: 12, borderRadius: 16, backgroundColor: color.green },
-  playsLikeNumber: { fontSize: 44, fontWeight: "700", color: "#FFFFFF", fontVariant: ["tabular-nums"] },
-  playsLikeText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
+  playsLikeNumber: { fontSize: 44, fontWeight: "700", color: color.onGreen, fontVariant: ["tabular-nums"] },
+  playsLikeText: { fontSize: 15, fontWeight: "600", color: color.onGreen },
   hazard: { fontSize: 17, fontWeight: "600", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
   // muted: an old fix (phone was locked, or no update for 10 s) until a fresh one arrives
   // dimmed, not faded out: ink on paper stays 6.3:1; white on the green card is 3.8:1, AA only for its 44 pt number; the "Waiting…" line says why

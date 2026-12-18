@@ -202,7 +202,7 @@ export default function Round() {
         {yards?.kind === "yards" ? (
           <>
             {Array.isArray(pin) ? (
-              <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.toPin} yards to your pin`}>
+              <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.toPin} yards to your pin${stale ? ", waiting for a fresh fix" : ""}`}>
                 <Text style={styles.colLabel}>TO YOUR PIN</Text>
                 <Text style={styles.bigNumber}>{yards.toPin}</Text>
               </View>
@@ -227,7 +227,7 @@ export default function Round() {
                     accessibilityLabel={`${label.toLowerCase()} ${value} yards${stale ? ", waiting for a fresh fix" : ""}`}
                   >
                     <Text style={[styles.colLabel, selected && styles.onGreenFill]}>{label}</Text>
-                    <Text style={[p === "center" ? styles.bigNumber : styles.number, selected && styles.onGreenFill]}>
+                    <Text style={[p === "center" && !Array.isArray(pin) ? styles.bigNumber : styles.number, selected && styles.onGreenFill]}>
                       {value}
                     </Text>
                   </Pressable>
@@ -238,7 +238,9 @@ export default function Round() {
               {stale
                 ? "Waiting for a fresh GPS fix…"
                 : yards.onGreen
-                  ? "You're on the green"
+                  ? Array.isArray(pin)
+                    ? "You're on the green · pin set on the map"
+                    : "You're on the green"
                   : Array.isArray(pin)
                     ? "Pin set on the map. Tap front, center or back to change it."
                     : "Tap front, center or back to set today's pin"}

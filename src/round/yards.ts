@@ -2,6 +2,12 @@
 
 import { distanceToPolygonM, distanceYd, greenFCB, type LonLat, type Polygon } from '../geo/geo';
 
+/** A measured point on the map: yards from you and to the pin, each when known. */
+export const pointYards = (point: LonLat, you?: LonLat, pin?: LonLat) => ({
+  fromYou: you && Math.round(distanceYd(you, point)),
+  toPin: pin && Math.round(distanceYd(point, pin)),
+});
+
 export type Fix = {
   at: LonLat;
   /** Horizontal accuracy in metres as the phone reports it; null or negative = unknown. */

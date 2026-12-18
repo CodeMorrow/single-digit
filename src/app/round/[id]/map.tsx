@@ -1,19 +1,23 @@
-import { useEffect, useRef } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import MapView, { Circle, Marker } from "react-native-maps";
+import { useEffect, useRef, useState } from "react";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import MapView, { Circle, type MapPressEvent, Marker } from "react-native-maps";
+import { useSQLiteContext } from "expo-sqlite";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNetworkState } from "expo-network";
 import { useCourse, useRound } from "@/data/hooks";
-import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, teeEnd } from "@/geo/geo";
+import { setPin } from "@/data/rounds";
+import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, pointInPolygon, teeEnd } from "@/geo/geo";
 import { useFix } from "@/round/useFix";
-import { type Pin, roundYards } from "@/round/yards";
+import { type Pin, pointYards, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 
 const RINGS_YD = [100, 50];
+const saveFailedAlert = (e: Error) => Alert.alert("That couldn't be saved", e.message);
 const latLng = (p: LonLat) => ({ latitude: p[1], longitude: p[0] });
 
-// Hole map, slice 2 step 2 (read only): satellite, turned tee to green; you, the pin and rings around it.
+// Hole map: satellite, turned tee to green; you, the pin and rings around it.
+// A tap on the green sets the pin; any other tap measures, and tapping the measured point clears it.
 export default function HoleMap() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: round } = useRound(id);
@@ -21,6 +25,9 @@ export default function HoleMap() {
   const gps = useFix();
   const net = useNetworkState();
   const map = useRef<MapView>(null);
+  const db = useSQLiteContext();
+  // tagged with its hole, so a point never carries over to the next hole
+  const [tapped, setTapped] = useState<{ hole: number; at: LonLat } | null>(null);
 
   const holes = course?.features.holes ?? [];
   const greens = course?.features.greens ?? [];
@@ -54,6 +61,15 @@ export default function HoleMap() {
   const pinAt = !green ? undefined : Array.isArray(pin) ? pin : pinPoint(you, green, pin);
   const toward = you ?? (hole?.line.length ? teeEnd(hole, greens) : undefined);
   const toPin = yards?.kind === "yards" ? yards.toPin : undefined;
+  const point = tapped?.hole === holeNo ? tapped.at : undefined;
+  const measured = point && pointYards(point, you, pinAt);
+
+  const onPress = (e: MapPressEvent) => {
+    const { latitude, longitude } = e.nativeEvent.coordinate;
+    const at: LonLat = [longitude, latitude];
+    if (round && green && pointInPolygon(at, green)) setPin(db, round.id, holeNo, at).catch(saveFailedAlert);
+    else setTapped({ hole: holeNo, at });
+  };
 
   if (!course || !camera) return <SafeAreaView style={styles.screen} />;
 
@@ -69,6 +85,7 @@ export default function HoleMap() {
         pitchEnabled={false}
         rotateEnabled={false}
         toolbarEnabled={false}
+        onPress={onPress}
       >
         {pinAt ? (
           <>
@@ -77,15 +94,30 @@ export default function HoleMap() {
             ))}
             {toward
               ? RINGS_YD.map((r) => (
-                  <Marker key={`l${r}`} coordinate={latLng(pointAtYd(pinAt, toward, r))} anchor={{ x: 0.5, y: 0.5 }}>
+                  <Marker key={`l${r}`} coordinate={latLng(pointAtYd(pinAt, toward, r))} anchor={{ x: 0.5, y: 0.5 }} stopPropagation>
                     <View style={styles.ringLabel}>
                       <Text style={styles.ringText}>{r}</Text>
                     </View>
                   </Marker>
                 ))
               : null}
-            <Marker coordinate={latLng(pinAt)} title="Pin" pinColor={color.flag} />
+            {/* stopPropagation: a tap on the pin or a ring label must not set the pin or measure */}
+            <Marker coordinate={latLng(pinAt)} title="Pin" pinColor={color.flag} stopPropagation />
           </>
+        ) : null}
+        {point ? (
+          // stopPropagation (iOS): the tap clears the point instead of also reaching the map's onPress
+          <Marker
+            coordinate={latLng(point)}
+            anchor={{ x: 0.5, y: 0.5 }}
+            stopPropagation
+            onPress={() => setTapped(null)}
+            accessibilityLabel="Measured point. Tap to clear."
+          >
+            <View style={styles.hit}>
+              <View style={styles.dot} />
+            </View>
+          </Marker>
         ) : null}
       </MapView>
 
@@ -108,6 +140,20 @@ export default function HoleMap() {
           </Text>
         ) : null}
         {!green ? <Text style={styles.body}>Hole {holeNo} isn&apos;t mapped, so there&apos;s no pin to show.</Text> : null}
+        {measured ? (
+          <Text style={styles.measured} accessibilityLiveRegion="polite">
+            {[
+              measured.fromYou !== undefined && `${measured.fromYou} from you`,
+              measured.toPin !== undefined && `${measured.toPin} to pin`,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Waiting for GPS"}
+          </Text>
+        ) : (
+          <Text style={styles.hint}>
+            {green ? "Tap the green to set the pin. Tap anywhere else to measure." : "Tap anywhere to measure."}
+          </Text>
+        )}
         {yards?.kind === "yards" && !yards.onGreen ? (
           <Text style={styles.body}>
             Front {yards.front} · Center {yards.center} · Back {yards.back}
@@ -147,6 +193,10 @@ const styles = StyleSheet.create({
     borderTopColor: color.line,
   },
   note: { fontSize: 15, color: color.ink },
+  hit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: "#FFFFFF", backgroundColor: color.flag },
+  measured: { fontSize: 20, fontWeight: "700", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
+  hint: { fontSize: 13, color: color.muted, textAlign: "center" },
   body: { fontSize: 15, color: color.ink, textAlign: "center" },
   attribution: { fontSize: 11, color: color.muted, textAlign: "center", paddingBottom: 4 },
 });

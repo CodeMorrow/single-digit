@@ -1,5 +1,5 @@
 import type { LonLat, Polygon } from '../geo/geo';
-import { roundYards, type Fix } from './yards';
+import { pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -118,4 +118,11 @@ test('a tapped pin: the big number is the distance to it, F/C/B still from the g
 test('a tapped pin on the green: still the distance to it, not the center', () => {
   const r = roundYards({ ...base, pin: at(0, 12), fix: fix(0, -3) });
   expect(r).toMatchObject({ onGreen: true, toPin: yd(15), center: yd(3) });
+});
+
+test('a measured point: yards from you and to the pin, each only when known', () => {
+  expect(pointYards(at(0, 0), at(0, -100), at(0, 50))).toEqual({ fromYou: yd(100), toPin: yd(50) });
+  expect(pointYards(at(0, 0), undefined, at(0, 50))).toEqual({ fromYou: undefined, toPin: yd(50) });
+  expect(pointYards(at(0, 0), at(0, -100), undefined)).toEqual({ fromYou: yd(100), toPin: undefined });
+  expect(pointYards(at(0, 0), at(0, 0), at(0, 0))).toEqual({ fromYou: 0, toPin: 0 });
 });

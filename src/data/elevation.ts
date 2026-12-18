@@ -47,7 +47,7 @@ type Deps = { getSamples?: (points: LonLat[]) => Promise<(number | null)[]> };
 
 /**
  * Fetches and saves heights for the course's holes that have none, one hole at a time in play order, so a stop keeps
- * the holes done and a re-run fetches only the rest. Throws the first failure. A second call while one runs does nothing.
+ * the holes done and a re-run fetches only the rest. A hole with no height at all is skipped, not saved. Throws the first failure. A second call while one runs does nothing.
  * Stops quietly if the course is removed meanwhile (foreign keys are off, so a save would leave orphan rows).
  */
 export async function fetchHeights(
@@ -63,6 +63,8 @@ export async function fetchHeights(
     for (const h of holesWithoutHeights(holes, await courseHeights(db, courseRefId))) {
       const grid = heightGridPoints(h.line, greens.find((g) => g.id === h.greenId)?.poly)!; // has a line, so not null
       const values = await get(grid.points.map((p) => p.at));
+      // no height anywhere: not saved, so the hole stays in "Get the rest" for another try
+      if (values.every((v) => v == null)) continue;
       const m: (number | null)[] = new Array(grid.shape.cols * grid.shape.rows).fill(null);
       grid.points.forEach((p, i) => (m[p.cell] = values[i] ?? null));
       // shortcut: checked, not locked; a Remove landing between this check and the save leaves one orphan hole. Lock if it shows up.

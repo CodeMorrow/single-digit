@@ -219,3 +219,97 @@ export function shareInside(line: LonLat[], polys: Polygon[], stepM = 5): number
   }
   return total === 0 ? 0 : inside / total;
 }
+
+/** The point `yd` yards from `from` toward `to`, on the straight line (past `to` when yd is larger). */
+export function pointAtYd(from: LonLat, to: LonLat, yd: number): LonLat {
+  const total = distanceYd(from, to);
+  if (total === 0) return from;
+  const f = yd / total;
+  return [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f];
+}
+
+/** Hazards count within this of your line, and the line runs this far past the pin (Claude's number, check on the course). */
+export const HAZARD_CORRIDOR_YD = 20;
+const EDGE_STEP_M = 2;
+
+export type HazardInput = { id: string; kind: 'bunker' | 'water'; poly: Polygon };
+export type HazardOnLine = {
+  id: string;
+  kind: 'bunker' | 'water';
+  side: 'left' | 'right';
+  reachYd: number;
+  carryYd: number;
+  /** Your line crosses it (or you're standing in it): the screen says "in the way" instead of the side. */
+  inTheWay: boolean;
+};
+
+const sub = (a: XY, b: XY): XY => [a[0] - b[0], a[1] - b[1]];
+const cross = (a: XY, b: XY) => a[0] * b[1] - a[1] * b[0];
+
+/** Where segment a→b crosses segment c→d, as the distance along a→b (metres), or undefined. */
+function crossingAt(a: XY, b: XY, c: XY, d: XY): number | undefined {
+  const r = sub(b, a);
+  const s = sub(d, c);
+  const den = cross(r, s);
+  if (den === 0) return undefined; // parallel
+  const t = cross(sub(c, a), s) / den;
+  const u = cross(sub(c, a), r) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t * Math.hypot(r[0], r[1]) : undefined;
+}
+
+/**
+ * Bunkers and water along the line from you to the pin, nearest reach first (water first on a tie).
+ * Only the outer ring is used (islands ignored). A hazard counts when the segment from you to
+ * HAZARD_CORRIDOR_YD past the pin crosses it, or any of its edges comes within HAZARD_CORRIDOR_YD
+ * of that segment. Reach and carry are the nearest and farthest of its parts inside that corridor,
+ * measured along the line and clamped at 0. Dropped: behind you (carry 0), or reach more than
+ * HAZARD_CORRIDOR_YD past the pin.
+ */
+export function hazardsAlong(you: LonLat, pin: LonLat, hazards: HazardInput[]): HazardOnLine[] {
+  const xy = toXY(you);
+  const p = xy(pin);
+  const pinM = Math.hypot(p[0], p[1]);
+  if (pinM === 0) return [];
+  const u: XY = [p[0] / pinM, p[1] / pinM];
+  const corridorM = HAZARD_CORRIDOR_YD * M_PER_YD;
+  const endM = pinM + corridorM;
+  const end: XY = [u[0] * endM, u[1] * endM];
+  const out: HazardOnLine[] = [];
+  for (const h of hazards) {
+    const ring = h.poly[0];
+    if (!ring || ring.length < 3) continue;
+    const outer: Polygon = [ring];
+    const inside = pointInPolygon(you, outer);
+    const along: number[] = inside ? [0] : [];
+    let crosses = false;
+    eachEdge(outer, (la, lb) => {
+      const a = xy(la);
+      const b = xy(lb);
+      const t = crossingAt([0, 0], end, a, b);
+      if (t !== undefined) {
+        crosses = true;
+        along.push(t);
+      }
+      // shortcut: samples each edge every EDGE_STEP_M, so reach and carry can be off by up to that much and an edge within ~1 m of the corridor's boundary can be missed; exact clipping if a laser test says it matters.
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / EDGE_STEP_M));
+      for (let k = 0; k <= n; k++) {
+        const q: XY = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+        if (segDistance(q, [0, 0], end) <= corridorM) along.push(q[0] * u[0] + q[1] * u[1]);
+      }
+    });
+    if (along.length === 0) continue;
+    const reachM = Math.max(0, Math.min(...along));
+    const carryM = Math.max(0, Math.max(...along));
+    if (carryM === 0 || reachM > endM) continue;
+    const c = xy(centroid(outer));
+    out.push({
+      id: h.id,
+      kind: h.kind,
+      side: cross(p, c) > 0 ? 'left' : 'right',
+      reachYd: reachM / M_PER_YD,
+      carryYd: carryM / M_PER_YD,
+      inTheWay: inside || crosses,
+    });
+  }
+  return out.sort((a, b) => a.reachYd - b.reachYd || (a.kind === b.kind ? 0 : a.kind === 'water' ? -1 : 1));
+}

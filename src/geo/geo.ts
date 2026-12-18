@@ -368,3 +368,58 @@ export function nextHoleAt(
     tees.some((t) => pointInPolygon(at, t.poly) && distanceToPolygonM(tee, t.poly) <= NEXT_TEE_M);
   return onTee ? next.index : current;
 }
+
+/** Height grid numbers (Claude's, check on the course): 10 m spacing, 40 m either side of the hole line, 10 m round the green, nearest sample within 8 m. */
+export const GRID_STEP_M = 10;
+export const STRIP_M = 40;
+export const GREEN_PAD_M = 10;
+export const NEAREST_M = 8;
+
+/** North-aligned grid: cell (c, r) sits c·stepM east and r·stepM north of origin; m[r·cols + c] is its height, null when not sampled. */
+export type HeightGrid = { origin: LonLat; stepM: number; cols: number; rows: number; m: (number | null)[] };
+export type GridShape = Omit<HeightGrid, 'm'>;
+
+function fromXY(origin: LonLat): (x: number, y: number) => LonLat {
+  const kx = rad(1) * EARTH_M * Math.cos(rad(origin[1]));
+  const ky = rad(1) * EARTH_M;
+  return (x, y) => [origin[0] + x / kx, origin[1] + y / ky];
+}
+
+/** The grid over a hole and the points to sample: cells within STRIP_M of the line or GREEN_PAD_M of the green. null for a hole with no line. */
+export function heightGridPoints(line: LonLat[], green?: Polygon): { shape: GridShape; points: { cell: number; at: LonLat }[] } | null {
+  if (line.length === 0) return null;
+  const all = green ? [...line, ...green[0]] : line;
+  const lon0 = Math.min(...all.map((p) => p[0]));
+  const lat0 = Math.min(...all.map((p) => p[1]));
+  const xy = toXY([lon0, lat0]);
+  const far = all.map(xy).reduce((a, p) => [Math.max(a[0], p[0]), Math.max(a[1], p[1])], [0, 0]);
+  const origin = fromXY([lon0, lat0])(-STRIP_M, -STRIP_M);
+  // ceil, not floor: float drift must not drop the last row or column
+  const cols = Math.ceil((far[0] + 2 * STRIP_M) / GRID_STEP_M) + 1;
+  const rows = Math.ceil((far[1] + 2 * STRIP_M) / GRID_STEP_M) + 1;
+  const at = fromXY(origin);
+  const points: { cell: number; at: LonLat }[] = [];
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const p = at(c * GRID_STEP_M, r * GRID_STEP_M);
+      if (distanceToLineM(p, line) <= STRIP_M || (green && distanceToPolygonM(p, green) <= GREEN_PAD_M))
+        points.push({ cell: r * cols + c, at: p });
+    }
+  return { shape: { origin, stepM: GRID_STEP_M, cols, rows }, points };
+}
+
+/** Height (m) of the nearest sampled cell within NEAREST_M of p, else null. Only the 4 corners of p's cell can be that close. */
+export function heightAt(grid: HeightGrid, p: LonLat): number | null {
+  const [x, y] = toXY(grid.origin)(p);
+  const c0 = Math.floor(x / grid.stepM);
+  const r0 = Math.floor(y / grid.stepM);
+  let best: number | null = null;
+  let bestD = NEAREST_M;
+  for (const [c, r] of [[c0, r0], [c0 + 1, r0], [c0, r0 + 1], [c0 + 1, r0 + 1]]) {
+    if (c < 0 || c >= grid.cols) continue; // else it wraps to the next row; a row off the grid just reads undefined
+    const h = grid.m[r * grid.cols + c];
+    const d = Math.hypot(x - c * grid.stepM, y - r * grid.stepM);
+    if (h != null && d <= bestD) [best, bestD] = [h, d];
+  }
+  return best;
+}

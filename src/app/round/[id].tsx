@@ -10,6 +10,7 @@ import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
 import { type FcbPin, type Fix, type Pin, canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, isTap, playsLikeShown, roundYards } from "@/round/yards";
 import { color } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
 
 const PINS: { pin: FcbPin; label: string }[] = [
   { pin: "front", label: "FRONT" },
@@ -264,8 +265,7 @@ export default function Round() {
       </View>
 
       {note ? (
-        <View style={styles.note} accessibilityRole="alert">
-          <Text style={styles.noteText}>{note}</Text>
+        <Note text={note}>
           {gps.allowed === false || (!gps.precise && gps.allowed) ? (
             <Pressable onPress={() => Linking.openSettings()} style={styles.textButton} accessibilityRole="link">
               <Text style={styles.link}>Open Settings</Text>
@@ -276,7 +276,7 @@ export default function Round() {
               <Text style={styles.link}>Tap the middle of the green</Text>
             </Pressable>
           ) : null}
-        </View>
+        </Note>
       ) : null}
 
       <View style={styles.body}>
@@ -387,6 +387,18 @@ export default function Round() {
         {playsLike ? <Text style={styles.attribution}>Elevation: USGS 3DEP</Text> : null}
       </View>
     </SafeAreaView>
+  );
+}
+
+// The banner under the header, said by VoiceOver when it appears or changes; not again when only its live figures
+// change (the "· ±N yd" clause, which also comes and goes, and "N mi"), which can be every fix. A new hole number is said.
+function Note({ text, children }: { text: string; children: React.ReactNode }) {
+  useAnnounce(text, text.replace(/ · ±\d+ yd|[\d.]+ mi/g, ""));
+  return (
+    <View style={styles.note}>
+      <Text style={styles.noteText}>{text}</Text>
+      {children}
+    </View>
   );
 }
 

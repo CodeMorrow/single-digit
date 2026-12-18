@@ -1,4 +1,4 @@
-// Color tokens from docs/design.md. Screens use token names only, so dark is a swap later.
+// Color tokens from the design rules. Screens use token names only, so dark is a swap later.
 export const light = {
   paper: "#F6F5EF",
   card: "#FFFFFF",
@@ -14,7 +14,7 @@ export const light = {
   map: "#2E4630",
 };
 
-// Text values; solid green and flag fills keep the light values (design.md › Dark theme).
+// Text values; solid green and flag fills keep the light values (design rules › Dark theme).
 export const dark: typeof light = {
   paper: "#121513",
   card: "#1B1F1C",
@@ -27,9 +27,9 @@ export const dark: typeof light = {
   note: "#2A2415",
   noteBorder: "#5A4A22",
   done: "#16281D",
-  // the map placeholder and its label pills don't change in dark (design.md)
+  // the map placeholder and its label pills don't change in dark (design rules)
   map: "#2E4630",
 };
 
-// shortcut: light only in slice 1 (design.md); follow the phone's setting when dark turns on.
+// shortcut: light only in slice 1 (design rules); follow the phone's setting when dark turns on.
 export const color = light;

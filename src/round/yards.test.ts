@@ -1,6 +1,6 @@
-import { centroid, greenFCB, teeEnd, type Feature, type LonLat, type Polygon } from '../geo/geo';
+import { centroid, distanceM, greenFCB, heightGridPoints, pinPoint, teeEnd, type Feature, type HeightGrid, type LonLat, type Polygon } from '../geo/geo';
 import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
-import { canAutoChange, hazardLabel, hazardText, hazardsInPlay, holeGreen, pointYards, roundYards, type Fix } from './yards';
+import { canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -252,5 +252,92 @@ describe('canAutoChange', () => {
     expect(canAutoChange(1_000_000, 1_000_000)).toBe(false);
     expect(canAutoChange(1_119_999, 1_000_000)).toBe(false);
     expect(canAutoChange(1_120_000, 1_000_000)).toBe(true);
+  });
+});
+
+describe('heights and plays-like', () => {
+  // a 10 m grid from (-50, -250), rising 0.3 m per row (3 % uphill to the north): row r is 300 + 0.3·r m
+  const grid: HeightGrid = {
+    origin: at(-50, -250),
+    stepM: 10,
+    cols: 11,
+    rows: 31,
+    m: Array.from({ length: 11 * 31 }, (_, i) => 300 + 0.3 * Math.floor(i / 11)),
+  };
+  const ft = (m: number) => m / 0.3048;
+
+  test('at you and at the pin, in feet', () => {
+    // you at row 15, the center pin at the green's middle (row 25)
+    const h = heightsFt(at(0, -100), green, 'center', grid);
+    expect(h.youFt).toBeCloseTo(ft(304.5), 6);
+    expect(h.pinFt).toBeCloseTo(ft(307.5), 6);
+    // a point pin as stored (row 24), and the front pin on your line (y −15, between rows 23 and 24)
+    expect(heightsFt(at(0, -100), green, at(0, -10), grid).pinFt).toBeCloseTo(ft(307.2), 6);
+    expect(heightsFt(at(0, -100), green, 'front', grid).pinFt).toBeLessThan(ft(307.5));
+    // a tap-only green: the tap is the pin, whatever was picked
+    expect(heightsFt(at(0, -100), at(0, -50), 'back', grid).pinFt).toBeCloseTo(ft(306), 6);
+    expect(heightsFt(at(0, -100), at(0, -50), at(0, -10), grid).pinFt).toBeCloseTo(ft(306), 6); // even a point pin
+  });
+
+  test('null where there is no height: no grid, off the grid, no green', () => {
+    expect(heightsFt(at(0, -100), green, 'center')).toEqual({ youFt: null, pinFt: null });
+    expect(heightsFt(at(200, -100), green, 'center', grid)).toEqual({ youFt: null, pinFt: ft(307.5) });
+    expect(heightsFt(at(0, -100), undefined, 'center', grid)).toEqual({ youFt: ft(304.5), pinFt: null });
+  });
+
+  const shown = roundYards({ ...base, fix: fix(0, -100) });
+  test('the card: the big number plus the rise, and its line', () => {
+    const toPin = (shown as { toPin: number }).toPin;
+    expect(playsLikeShown(shown, { youFt: 1000, pinFt: 1012 })).toEqual({ yd: toPin + 4, text: '+4 uphill' });
+    expect(playsLikeShown(shown, { youFt: 1009, pinFt: 1000 })).toEqual({ yd: toPin - 3, text: '\u22123 downhill' });
+    expect(playsLikeShown(shown, { youFt: 1000, pinFt: 1002 })).toEqual({ yd: toPin, text: 'level' });
+  });
+
+  test('the card adds to the picked pin, not the center', () => {
+    const front = roundYards({ ...base, pin: 'front', fix: fix(0, -100) });
+    const { toPin, center } = front as { toPin: number; center: number };
+    expect(toPin).not.toBe(center);
+    expect(playsLikeShown(front, { youFt: 1000, pinFt: 1012 })?.yd).toBe(toPin + 4);
+  });
+
+  test('no card without both heights, on the green, or without yards', () => {
+    expect(playsLikeShown(shown, { youFt: null, pinFt: 1000 })).toBeUndefined();
+    expect(playsLikeShown(shown, { youFt: 1000, pinFt: null })).toBeUndefined();
+    expect(playsLikeShown(roundYards({ ...base, fix: fix(2, 5) }), { youFt: 1000, pinFt: 1012 })).toBeUndefined();
+    expect(playsLikeShown({ kind: 'notMapped' }, { youFt: 1000, pinFt: 1012 })).toBeUndefined();
+  });
+
+  test('a weak or stale fix still gets the card (the screen mutes it)', () => {
+    expect(playsLikeShown(roundYards({ ...base, fix: fix(0, -100, 30, 60_000) }), { youFt: 1000, pinFt: 1012 })).toBeDefined();
+  });
+
+  test('Miracle Hill hole 5: tee end to the center pin, from the recorded USGS heights', () => {
+    /* eslint-disable @typescript-eslint/no-require-imports -- jest loads the JSON fixtures */
+    const osm = (name: string): OverpassJson => require(`../../test/fixtures/osm/${name}.json`);
+    const recorded: { samples: { locationId: number; value: string }[] } = require('../../test/fixtures/usgs/miracle-hill-5.json');
+    /* eslint-enable @typescript-eslint/no-require-imports */
+    const refs = parseSearch(osm('search')).find((h) => h.name === 'Miracle Hill Golf Course')!.refs;
+    const geo = parseCourse(osm('miracle-hill'), refs);
+    const hole = geo.holes.find((h) => h.ref === '5')!;
+    const poly = geo.greens.find((g) => g.id === hole.greenId)!.poly;
+    // the grid as fetchHeights saves it
+    const g = heightGridPoints(hole.line, poly)!;
+    const m: (number | null)[] = new Array(g.shape.cols * g.shape.rows).fill(null);
+    for (const s of recorded.samples) m[g.points[s.locationId].cell] = Number(s.value);
+    const tee = teeEnd(hole, geo.greens);
+
+    const h = heightsFt(tee, poly, 'center', { ...g.shape, m });
+
+    // the expected heights, found the slow way: the nearest recorded sample to each end, within 8 m
+    const nearest = (p: LonLat) => {
+      const best = recorded.samples.map((s) => ({ d: distanceM(p, g.points[s.locationId].at), v: Number(s.value) })).sort((a, b) => a.d - b.d)[0];
+      expect(best.d).toBeLessThanOrEqual(8);
+      return best.v / 0.3048;
+    };
+    expect(h.youFt).toBeCloseTo(nearest(tee), 6);
+    expect(h.pinFt).toBeCloseTo(nearest(pinPoint(tee, poly, 'center')), 6);
+    expect(h.pinFt! - h.youFt!).toBeCloseTo(5.79, 2); // 1.76 m: about 1,042 ft at the tee, 1,048 ft at the pin
+    const y = roundYards({ fix: { at: tee, accuracyM: 5, time: NOW }, now: NOW, precise: true, outline: geo.outline, green: poly, pin: 'center' });
+    expect(playsLikeShown(y, h)).toEqual({ yd: (y as { toPin: number }).toPin + 2, text: '+2 uphill' });
   });
 });

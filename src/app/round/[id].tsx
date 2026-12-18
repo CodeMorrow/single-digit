@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
   playsLikeText: { fontSize: 15, fontWeight: "600", color: "#FFFFFF" },
   hazard: { fontSize: 17, fontWeight: "600", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
   // muted: an old fix (phone was locked, or no update for 10 s) until a fresh one arrives
-  // dimmed, not faded out: ink on paper stays 6.3:1 (white on green 3.8:1, AA for large text); the "Waiting…" line says why
+  // dimmed, not faded out: ink on paper stays 6.3:1; white on the green card is 3.8:1, AA only for its 44 pt number; the "Waiting…" line says why
   stale: { opacity: 0.7 },
   footer: {
     paddingHorizontal: 20,

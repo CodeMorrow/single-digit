@@ -16,7 +16,7 @@ const PINS: { pin: FcbPin; label: string }[] = [
   { pin: "back", label: "BACK" },
 ];
 
-// Round, slice 1: hole header with arrows and picker, live front/center/back (tap one to set the pin), ✕ asks first.
+// Round: hole header with arrows and picker, live front/center/back (tap one to set the pin), ✕ asks first.
 export default function Round() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const db = useSQLiteContext();

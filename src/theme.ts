@@ -31,5 +31,5 @@ export const dark: typeof light = {
   map: "#2E4630",
 };
 
-// shortcut: light only in slice 1 (design rules); follow the phone's setting when dark turns on.
+// shortcut: light only for now (design rules); follow the phone's setting when dark turns on.
 export const color = light;

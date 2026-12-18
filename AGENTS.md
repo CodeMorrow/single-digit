@@ -38,7 +38,7 @@ No EAS builds unless the owner asks (free-tier quota). Desk work runs in Expo Go
 - The plan and the design rules are kept outside this repo. Ask the owner for the current step and the design rules before changing anything.
 - Free data only: OpenStreetMap (Overpass, Nominatim), USGS, Open-Meteo, Apple Maps. Never GolfKit data in the app.
 - Screens in `src/app/` hold no SQL and no math: they call `src/data/` and pure functions in `src/geo/` and `src/golf/`.
-- Create a folder only when the slice being built needs it.
+- Create a folder only when the code being built needs it.
 - One small PR per step; CI (typecheck, lint, jest) must pass.
 
 ## Rules

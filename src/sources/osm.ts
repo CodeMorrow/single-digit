@@ -55,7 +55,7 @@ export type CourseGeo = {
 };
 
 const M_PER_DEG_LAT = 111195;
-/** Search, step 3: courses only, with their bounding boxes (`bb` and `center` can't both be asked for). */
+/** Search: courses only, with their bounding boxes (`bb` and `center` can't both be asked for). */
 export function searchQuery(center: LonLat, radiusM: number): string {
   return `[out:json][timeout:50];nwr["leisure"="golf_course"](around:${Math.round(radiusM)},${center[1]},${center[0]});out tags bb;`;
 }

@@ -4,6 +4,7 @@ import { type Db, migrate, onChange } from "./db";
 import { migrations } from "./migrations";
 import { courseRefFor, getCourse, PLAYING_HERE, removeCourse, saveCourse, savedCourses } from "./courses";
 import { parseCourse, parseSearch } from "../sources/osm";
+import { greenTaps, setGreenTap } from "./greenTaps";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -232,4 +233,65 @@ test("deleting a round deletes its fix log, and only its own", async () => {
   await deleteRound(db, id);
   expect([...mockFiles]).toEqual(["fix-log-other.jsonl"]);
   await expect(deleteRound(db, "no-log")).resolves.toBeUndefined();
+});
+
+test("an older database upgrades in place and keeps its rows", async () => {
+  const { db, raw } = memoryDb();
+  await migrate(db, migrations.slice(0, 1));
+  const courseId = await courseRefFor(db, miracleHill);
+  const round = await teeOff(db, courseId);
+  await migrate(db);
+  expect(version(raw)).toBe(migrations.length);
+  expect((await getRound(db, round))?.course_ref_id).toBe(courseId);
+});
+
+test("a re-tap replaces the hole's green tap in one transaction, and keeps the old row soft-deleted", async () => {
+  const { db, raw, courseId } = await setup();
+  const seen: [string, boolean][] = [];
+  const off = onChange((t) => seen.push([t, inTransaction]));
+  await setGreenTap(db, courseId, 7, [-96.1, 41.29]);
+  await setGreenTap(db, courseId, 3, [-96.2, 41.28]);
+  await setGreenTap(db, courseId, 7, [-96.11, 41.291]);
+  off();
+  expect(await greenTaps(db, courseId)).toEqual([
+    { hole: 3, at: [-96.2, 41.28] },
+    { hole: 7, at: [-96.11, 41.291] },
+  ]);
+  expect(raw.prepare("SELECT count(*) AS n FROM green_tap WHERE deleted_at IS NOT NULL").get()).toEqual({ n: 1 });
+  expect(seen).toEqual([
+    ["green_tap", false],
+    ["green_tap", false],
+    ["green_tap", false],
+  ]);
+  // one live tap per hole: a second live row is refused by the index
+  expect(() =>
+    raw.exec(
+      `INSERT INTO green_tap (id, course_ref_id, hole_index, lon, lat, created_at, updated_at) VALUES ('x', '${courseId}', 7, 0, 0, '', '')`,
+    ),
+  ).toThrow(/UNIQUE/);
+  // refused taps write nothing and send no event
+  const before = await greenTaps(db, courseId);
+  const off2 = onChange((t) => seen.push([t, inTransaction]));
+  await expect(setGreenTap(db, courseId, 7, [NaN, 41.29])).rejects.toThrow("no position");
+  await expect(setGreenTap(db, courseId, 7, [-96.1, Infinity])).rejects.toThrow("no position");
+  await expect(setGreenTap(db, courseId, 7.5, [-96.1, 41.29])).rejects.toThrow("Not a hole number");
+  off2();
+  expect(seen).toHaveLength(3);
+  expect(await greenTaps(db, courseId)).toEqual(before);
+  expect(await greenTaps(db, "other course")).toEqual([]);
+  // a re-tap on another course's hole 7 leaves this course's hole 7 alone
+  const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  await setGreenTap(db, other, 7, [-95, 41]);
+  await setGreenTap(db, other, 7, [-95.1, 41.1]);
+  expect(await greenTaps(db, courseId)).toContainEqual({ hole: 7, at: [-96.11, 41.291] });
+});
+
+test("green taps survive removing the course from the phone", async () => {
+  const { db } = memoryDb();
+  await migrate(db);
+  const id = await saveCourse(db, miracleHit, miracleGeo);
+  await setGreenTap(db, id, 1, [-96.1, 41.29]);
+  await removeCourse(db, id);
+  expect(await saveCourse(db, miracleHit, miracleGeo)).toBe(id);
+  expect(await greenTaps(db, id)).toEqual([{ hole: 1, at: [-96.1, 41.29] }]);
 });

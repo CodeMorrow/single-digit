@@ -54,4 +54,18 @@ export const migrations: string[][] = [
       updated_at TEXT NOT NULL
     )`,
   ],
+  [
+    // The golfer's tap on the middle of a green OSM doesn't map. Their own data: kept when the cached map is wiped.
+    `CREATE TABLE green_tap (
+      id TEXT PRIMARY KEY NOT NULL,
+      course_ref_id TEXT NOT NULL REFERENCES course_ref (id),
+      hole_index INTEGER NOT NULL,
+      lon REAL NOT NULL,
+      lat REAL NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )`,
+    `CREATE UNIQUE INDEX green_tap_hole ON green_tap (course_ref_id, hole_index) WHERE deleted_at IS NULL`,
+  ],
 ];

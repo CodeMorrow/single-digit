@@ -81,6 +81,8 @@ test('heightAt: the nearest sample within 8 m', () => {
 test('heightAt: 7 m off counts, 9 m off does not', () => {
   expect(heightAt(GRID, at(0, -7))).toBe(100);
   expect(heightAt(GRID, at(0, -9))).toBeNull();
+  expect(heightAt(GRID, at(0, -7.9))).toBe(100);
+  expect(heightAt(GRID, at(0, -8.1))).toBeNull();
   expect(heightAt(GRID, at(27, 20))).toBe(108);
   expect(heightAt(GRID, at(29, 20))).toBeNull();
   expect(heightAt(GRID, at(10, 27))).toBe(107);

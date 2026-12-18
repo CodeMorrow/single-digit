@@ -103,7 +103,11 @@ export default function Course() {
         )}
       </ScrollView>
       <SafeAreaView edges={["bottom"]} style={styles.footer}>
-        {failed ? <Text style={styles.muted}>{failed}</Text> : null}
+        {failed ? (
+          <Text style={styles.muted} accessibilityRole="alert">
+            {failed}
+          </Text>
+        ) : null}
         {playingError ? <Text style={styles.muted}>Open rounds couldn&apos;t be read: {playingError.message}</Text> : null}
         {playing && !playingHere ? (
           <Text style={styles.muted}>Your open round is at {playing.course_name}.</Text>

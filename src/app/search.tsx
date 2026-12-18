@@ -152,14 +152,18 @@ export default function Search() {
       {locationOff && (
         <View style={styles.note}>
           <Text style={styles.body}>Location is off, so courses near you can&apos;t be listed. Search by course or town instead.</Text>
-          <Pressable style={styles.secondary} onPress={() => Linking.openSettings()}>
+          <Pressable style={styles.secondary} onPress={() => Linking.openSettings()} accessibilityRole="button">
             <Text style={styles.secondaryText}>Open Settings</Text>
           </Pressable>
         </View>
       )}
-      {status && <Text style={styles.muted}>{status}</Text>}
+      {status && (
+        <Text style={styles.muted} accessibilityRole="alert">
+          {status}
+        </Text>
+      )}
       {retry && (
-        <Pressable style={[styles.secondary, styles.start]} onPress={retry}>
+        <Pressable style={[styles.secondary, styles.start]} onPress={retry} accessibilityRole="button">
           <Text style={styles.secondaryText}>Try again</Text>
         </Pressable>
       )}
@@ -176,20 +180,33 @@ export default function Search() {
           const id = savedId.get(key);
           const s = saving[key];
           const busy = typeof s === "string" && !id;
+          const name = item.name ?? "Unnamed course";
           const facts = [origin && miles(origin.center, item.center), item.holesTag && `${item.holesTag} holes`].filter(Boolean).join(" · ");
           return (
             <View style={styles.row}>
               <View style={styles.rowTop}>
                 <View style={styles.rowText}>
-                  <Text style={styles.rowName}>{item.name ?? "Unnamed course"}</Text>
+                  <Text style={styles.rowName}>{name}</Text>
                   {facts !== "" && <Text style={styles.muted}>{facts}</Text>}
                 </View>
                 {id ? (
-                  <Pressable style={styles.secondary} onPress={() => router.push({ pathname: "/course/[id]", params: { id } })}>
+                  <Pressable
+                    style={styles.secondary}
+                    onPress={() => router.push({ pathname: "/course/[id]", params: { id } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name}, saved. Open`}
+                  >
                     <Text style={styles.secondaryText}>Saved ›</Text>
                   </Pressable>
                 ) : (
-                  <Pressable style={styles.secondary} disabled={busy} onPress={() => save(item)} accessibilityState={{ busy }}>
+                  <Pressable
+                    style={styles.secondary}
+                    disabled={busy}
+                    onPress={() => save(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${busy ? "Saving" : s ? "Try saving again" : "Save"} ${name}`}
+                    accessibilityState={{ busy, disabled: busy }}
+                  >
                     <Text style={styles.secondaryText}>{busy ? "Saving" : s ? "Try again" : "Save"}</Text>
                   </Pressable>
                 )}
@@ -203,7 +220,7 @@ export default function Search() {
                 </View>
               )}
               {typeof s === "object" && !id && (
-                <View style={styles.note}>
+                <View style={styles.note} accessibilityRole="alert">
                   <Text style={styles.body}>{s.error}</Text>
                 </View>
               )}

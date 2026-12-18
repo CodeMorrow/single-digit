@@ -23,7 +23,7 @@ export default function Play() {
         </Pressable>
       </Link>
       <Text style={styles.heading}>Saved on this phone</Text>
-      {error && <Text style={styles.muted}>Saved courses couldn&apos;t be read: {error.message}</Text>}
+      {error && <Text style={styles.muted} accessibilityRole="alert">Saved courses couldn&apos;t be read: {error.message}</Text>}
       <FlatList
         data={courses ?? []}
         keyExtractor={(c) => c.id}
@@ -32,7 +32,7 @@ export default function Play() {
         }
         renderItem={({ item }) => (
           <Link href={{ pathname: "/course/[id]", params: { id: item.id } }} asChild>
-            <Pressable style={styles.row}>
+            <Pressable style={styles.row} accessibilityRole="button" accessibilityLabel={`${item.name}, saved, ${mb(item.bytes)}`}>
               <Text style={styles.rowName}>{item.name}</Text>
               <Text style={styles.muted}>Saved · {mb(item.bytes)} ›</Text>
             </Pressable>

@@ -1,5 +1,5 @@
 import type { Pin } from "../round/yards";
-import { fixLogFile } from "../round/fixLog";
+import { fixLogFile, stopFixLog } from "../round/fixLog";
 import { type Db, emitChange, newId, now } from "./db";
 
 export type Round = {
@@ -82,6 +82,8 @@ export async function deleteRound(db: Db, id: string): Promise<void> {
   const t = now();
   await db.runAsync("UPDATE round SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL", t, t, id);
   emitChange("round");
+  // a fix arriving while the Round screen closes would otherwise create the file again
+  await stopFixLog(id);
   const log = fixLogFile(id);
   if (log.exists) log.delete();
 }

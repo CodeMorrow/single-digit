@@ -158,7 +158,7 @@ export default function Round() {
       },
       (i) => {
         if (i !== 0) return;
-        // leave first, so this screen's GPS watch and fix log stop before the log file is deleted
+        // leave first; deleteRound stops the fix log before deleting the file, so a late fix can't recreate it
         router.dismissTo("/");
         deleteRound(db, round.id).catch((e: Error) => Alert.alert("That couldn't be deleted", e.message));
       },

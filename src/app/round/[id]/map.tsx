@@ -41,6 +41,8 @@ export default function HoleMap() {
   const found = holeGreen(hole?.greenId, greens, tap);
   const tapGreen = found && isTap(found) ? found : undefined;
   const green = found && !isTap(found) ? found : undefined;
+  // the golfer's own tap made this green (alone, or by landing in a mapped polygon): Move green can redo it
+  const fromTap = !!tap && !greens.some((g) => g.id === hole?.greenId);
   const placing = !found || moving === holeNo;
   const pins: Record<string, Pin> = round ? JSON.parse(round.pins) : {};
   const pin = pins[holeNo] ?? "center";
@@ -87,7 +89,11 @@ export default function HoleMap() {
     if (placing) {
       setMoving(null);
       setTapped(null);
-      setGreenTap(db, round.course_ref_id, holeNo, at).catch(saveFailedAlert);
+      const h = holeNo;
+      setGreenTap(db, round.course_ref_id, h, at).catch((e: Error) => {
+        setMoving(h); // stay armed, so the next tap tries again
+        saveFailedAlert(e);
+      });
     } else if (green && pointInPolygon(at, green)) setPin(db, round.id, holeNo, at).catch(saveFailedAlert);
     else setTapped({ hole: holeNo, at });
   };
@@ -152,7 +158,7 @@ export default function HoleMap() {
             {toPin !== undefined ? ` · ${toPin}` : ""}
           </Text>
         </View>
-        {tapGreen ? (
+        {fromTap ? (
           <Pressable
             style={[styles.pill, moving === holeNo && styles.pillOn]}
             onPress={() => setMoving(moving === holeNo ? null : holeNo)}

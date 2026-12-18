@@ -10,7 +10,8 @@ import { setGreenTap } from "@/data/greenTaps";
 import { setPin } from "@/data/rounds";
 import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, pointInPolygon, teeEnd } from "@/geo/geo";
 import { useFix } from "@/round/useFix";
-import { type Pin, hazardLabel, hazardText, hazardsInPlay, holeGreen, isTap, pointYards, roundYards } from "@/round/yards";
+import { useHole } from "@/round/useHole";
+import { hazardLabel, hazardText, hazardsInPlay, isTap, pointYards, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -37,19 +38,13 @@ export default function HoleMap() {
   // Move green armed for this hole: the next tap saves the green again
   const [moving, setMoving] = useState<number | null>(null);
 
-  const holes = course?.features.holes ?? [];
+  const { hole, holeNo, tap, green: found, pin } = useHole(round, course);
   const greens = course?.features.greens ?? [];
-  const hole = holes.find((h) => h.index === round?.current_hole) ?? holes[0];
-  const holeNo = hole?.index ?? round?.current_hole ?? 1;
-  const tap = course?.taps.find((t) => t.hole === holeNo)?.at;
-  const found = holeGreen(hole?.greenId, greens, tap);
   const tapGreen = found && isTap(found) ? found : undefined;
   const green = found && !isTap(found) ? found : undefined;
   // the golfer's own tap made this green (alone, or by landing in a mapped polygon): Move green can redo it
   const fromTap = !!tap && !greens.some((g) => g.id === hole?.greenId);
   const placing = !found || moving === holeNo;
-  const pins: Record<string, Pin> = round ? JSON.parse(round.pins) : {};
-  const pin = pins[holeNo] ?? "center";
   const you = gps.fix?.at;
 
   // no hole line: north-up on the green once it's tapped, else on the whole course
@@ -81,11 +76,9 @@ export default function HoleMap() {
   const measured = point && pointYards(point, you, pinAt);
   // worked out per fix, not per 1 s tick
   const inPlay = yards?.kind === "yards" && !yards.onGreen;
-  const pinKey = JSON.stringify(pin);
   const hazards = useMemo(
     () => (inPlay && course && found && you ? hazardsInPlay(you, found, pin, course.features) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- pin is re-parsed each render; pinKey stands for it
-    [inPlay, course, found, you, pinKey],
+    [inPlay, course, found, you, pin],
   );
 
   const onPress = (e: MapPressEvent) => {

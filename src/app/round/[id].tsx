@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ActionSheetIOS, Alert, Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCourse, useRound } from "@/data/hooks";
-import { deleteRound, endRound, setHole, setPin } from "@/data/rounds";
-import { nextHoleAt } from "@/geo/geo";
+import { deleteRound, endRound, setPin } from "@/data/rounds";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
-import { type FcbPin, type Fix, type Pin, canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, isTap, playsLikeShown, roundYards } from "@/round/yards";
+import { useHole } from "@/round/useHole";
+import { useRoundLog } from "@/round/useRoundLog";
+import { type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
 import { color } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -28,16 +29,9 @@ export default function Round() {
   const [logError, setLogError] = useState<string>();
   const log = useMemo(() => fixLog(id), [id]);
 
-  const holes = course?.features.holes ?? [];
-  // falls back to the first hole if the stored one isn't in the list (e.g. the course was saved again)
-  const hole = holes.find((h) => h.index === round?.current_hole) ?? holes[0];
-  const holeNo = hole?.index ?? round?.current_hole ?? 1;
-  const tap = course?.taps.find((t) => t.hole === holeNo)?.at;
-  const green = course ? holeGreen(hole?.greenId, course.features.greens, tap) : undefined;
-  const pins: Record<string, Pin> = round ? JSON.parse(round.pins) : {};
+  const { holes, hole, holeNo, green, pin } = useHole(round, course);
   // par from the tee-off snapshot (round.pars, in play order), not the course as saved now
   const par = hole && round?.pars ? (JSON.parse(round.pars) as (number | null)[])[holes.indexOf(hole)] : undefined;
-  const pin = pins[holeNo] ?? "center";
   const yards = course
     ? roundYards({
         fix: gps.fix,
@@ -51,62 +45,28 @@ export default function Round() {
 
   // the one with the nearest reach (water first on a tie); none on the green. Worked out per fix, not per 1 s tick.
   const inPlay = yards?.kind === "yards" && !yards.onGreen;
-  const pinKey = JSON.stringify(pin);
   const hazard = useMemo(
     () => (inPlay && course && green && gps.fix ? hazardsInPlay(gps.fix.at, green, pin, course.features)[0] : undefined),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- pin is re-parsed each render; pinKey stands for it
-    [inPlay, course, green, gps.fix, pinKey],
+    [inPlay, course, green, gps.fix, pin],
   );
   // heights at you and the pin for the fix log, and the plays-like card from them
   const grid = hole && course?.heights.get(hole.id);
-  const heights = useMemo(
-    () => gps.fix && heightsFt(gps.fix.at, green, pin, grid),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- pin is re-parsed each render; pinKey stands for it
-    [gps.fix, green, pinKey, grid],
-  );
+  const heights = useMemo(() => gps.fix && heightsFt(gps.fix.at, green, pin, grid), [gps.fix, green, pin, grid]);
   const playsLike = yards && heights ? playsLikeShown(yards, heights) : undefined;
-
-  // One log line per new fix, with what the screen showed for it (this effect also runs on the 1 s tick).
-  const logged = useRef<Fix | null>(null);
-  // the 2 min hold after a hand pick (memory only: no hold after a restart), and the hole an auto change already left
-  const lastHandAt = useRef<number>(undefined);
-  const autoFrom = useRef<number>(undefined);
-  useEffect(() => {
-    const f = gps.fix;
-    if (!f || !yards || round?.status !== "playing" || f === logged.current) return;
-    logged.current = f;
-    const line = {
-      kind: "fix",
-      t: f.time,
-      // the clock the shown yards were judged with (stale = now - t > 10 s), so a replay gets the same answer
-      now: gps.now,
-      lon: f.at[0],
-      lat: f.at[1],
-      acc: f.accuracyM,
-      precise: gps.precise,
-      hole: holeNo,
-      pin,
-      // so a replay can rebuild a tap-only hole
-      ...(green ? (isTap(green) ? { green: "tap", tap: green } : { green: "polygon" }) : {}),
-      shown: yards,
-      youFt: heights?.youFt ?? null,
-      pinFt: heights?.pinFt ?? null,
-    };
-    log(line).then(
-      () => setLogError(undefined),
-      (e: Error) => setLogError(e.message),
-    );
-
-    // auto hole change, on good fixes only; autoFrom stops a second change before the round re-reads
-    if (!course || !round || yards.kind !== "yards" || yards.weak || yards.stale) return;
-    if (!canAutoChange(Date.now(), lastHandAt.current) || autoFrom.current === holeNo) return;
-    const to = nextHoleAt(f.at, holeNo, course.features.holes, course.features.tees, course.features.greens);
-    if (to === holeNo) return;
-    autoFrom.current = holeNo;
-    // logged now, not after the save, so it sits right after the fix line that caused it (the replay checks that pair)
-    log({ kind: "hole", from: holeNo, to, by: "auto", t: f.time }).catch((e: Error) => setLogError(e.message));
-    setHole(db, round.id, to).catch(saveFailedAlert);
-  }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, heights, log, round, course, db]);
+  const { goTo } = useRoundLog({
+    db,
+    round,
+    course,
+    gps,
+    yards,
+    heights,
+    holeNo,
+    pin,
+    green,
+    log,
+    onLogError: setLogError,
+    onSaveError: saveFailedAlert,
+  });
 
   if (roundError || courseError)
     return (
@@ -128,12 +88,6 @@ export default function Round() {
       />
     );
 
-  const goTo = (n: number) => {
-    lastHandAt.current = Date.now();
-    autoFrom.current = undefined;
-    log({ kind: "hole", from: holeNo, to: n, by: "hand", t: Date.now() }).catch((e: Error) => setLogError(e.message));
-    setHole(db, round.id, n).catch(saveFailedAlert);
-  };
   const pickHole = () =>
     ActionSheetIOS.showActionSheetWithOptions(
       {

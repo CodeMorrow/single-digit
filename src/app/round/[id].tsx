@@ -108,7 +108,13 @@ export default function Round() {
   }, [gps.fix, gps.now, gps.precise, holeNo, pin, green, yards, heights, log, round, course, db]);
 
   if (roundError || courseError)
-    return <Message text={`This round couldn't be read: ${(roundError ?? courseError)!.message}`} />;
+    return (
+      <Message
+        text="This round couldn't be read. Nothing was deleted. Go back to Play and open it again; if that fails, close the app and open it again."
+        detail={(roundError ?? courseError)!.message}
+        back
+      />
+    );
   if (round === undefined) return null;
   if (round === null || round.status !== "playing") return <Message text="This round isn't open any more." back />;
   if (course === undefined) return null;
@@ -160,7 +166,7 @@ export default function Round() {
         if (i !== 0) return;
         // leave first; deleteRound stops the fix log before deleting the file, so a late fix can't recreate it
         router.dismissTo("/");
-        deleteRound(db, round.id).catch((e: Error) => Alert.alert("That couldn't be deleted", e.message));
+        deleteRound(db, round.id).catch((e: Error) => Alert.alert("That couldn't be deleted", `Open the round from Play and try again.\n\n${e.message}`));
       },
     );
   const addLaser = () =>
@@ -353,7 +359,11 @@ export default function Round() {
       </View>
 
       <View style={styles.footer}>
-        {logError ? <Text style={styles.sub}>The fix log couldn&apos;t be written: {logError}</Text> : null}
+        {logError ? (
+          <Text style={styles.sub}>
+            The fix log couldn&apos;t be written. Yards still work. <Text style={styles.detail}>{logError}</Text>
+          </Text>
+        ) : null}
         <Pressable
           style={styles.primary}
           onPress={openMap}
@@ -400,12 +410,18 @@ function Arrow({
   );
 }
 
-const saveFailedAlert = (e: Error) => Alert.alert("That couldn't be saved", e.message);
+const saveFailedAlert = (e: Error) =>
+  Alert.alert("That couldn't be saved", `Try again. If it keeps failing, close the app and open it again.\n\n${e.message}`);
 
-function Message({ text, back, onEnd }: { text: string; back?: boolean; onEnd?: () => void }) {
+function Message({ text, detail, back, onEnd }: { text: string; detail?: string; back?: boolean; onEnd?: () => void }) {
   return (
     <SafeAreaView style={[styles.screen, styles.pad]}>
       <Text style={styles.body15}>{text}</Text>
+      {detail ? (
+        <Text selectable style={styles.detail}>
+          {detail}
+        </Text>
+      ) : null}
       {onEnd ? (
         <Pressable onPress={onEnd} style={styles.primary} accessibilityRole="button">
           <Text style={styles.primaryText}>End round</Text>
@@ -493,5 +509,6 @@ const styles = StyleSheet.create({
     borderColor: color.green,
   },
   secondaryText: { fontSize: 15, fontWeight: "600", color: color.green },
+  detail: { fontSize: 12, color: color.muted },
   attribution: { fontSize: 11, color: color.muted, textAlign: "center" },
 });

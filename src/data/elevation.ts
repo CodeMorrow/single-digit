@@ -42,12 +42,15 @@ export const holesWithoutHeights = (holes: Hole[], saved: Map<string, unknown>) 
 const running = new Set<string>();
 /** True while fetchHeights runs for this course; it emits `elevation` when this changes. */
 export const fetchingHeights = (courseRefId: string) => running.has(courseRefId);
+const failures = new Map<string, unknown>();
+/** Why the last heights fetch for this course stopped, until the next one starts. */
+export const heightsFailure = (courseRefId: string) => failures.get(courseRefId);
 
 type Deps = { getSamples?: (points: LonLat[]) => Promise<(number | null)[]> };
 
 /**
  * Fetches and saves heights for the course's holes that have none, one hole at a time in play order, so a stop keeps
- * the holes done and a re-run fetches only the rest. A hole with no height at all is skipped, not saved. Throws the first failure. A second call while one runs does nothing.
+ * the holes done and a re-run fetches only the rest. A hole with no height at all is skipped, not saved. Throws the first failure, and keeps it for `heightsFailure`. A second call while one runs does nothing.
  * Stops quietly if the course is removed meanwhile (foreign keys are off, so a save would leave orphan rows).
  */
 export async function fetchHeights(
@@ -58,6 +61,7 @@ export async function fetchHeights(
 ): Promise<void> {
   if (running.has(courseRefId)) return;
   running.add(courseRefId);
+  failures.delete(courseRefId);
   emitChange("elevation");
   try {
     for (const h of holesWithoutHeights(holes, await courseHeights(db, courseRefId))) {
@@ -71,6 +75,9 @@ export async function fetchHeights(
       if (!(await db.getFirstAsync("SELECT 1 FROM course WHERE course_ref_id = ?", courseRefId))) return;
       await saveHeights(db, courseRefId, h.id, { ...grid.shape, m });
     }
+  } catch (e) {
+    failures.set(courseRefId, e);
+    throw e;
   } finally {
     running.delete(courseRefId);
     emitChange("elevation");

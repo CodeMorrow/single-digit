@@ -97,7 +97,18 @@ export default function HoleMap() {
     else setTapped({ hole: holeNo, at });
   };
 
-  if (!course || !camera) return <SafeAreaView style={styles.screen} />;
+  // round or course gone (deleted, or the course removed): say so instead of a blank screen.
+  // course is only judged once the round has loaded: before that useCourse runs with "" and reads null.
+  if (round === null || (round && course === null))
+    return (
+      <SafeAreaView style={[styles.screen, styles.gone]}>
+        <Text style={styles.note}>This hole map isn&apos;t available any more.</Text>
+        <Pressable onPress={() => router.back()} style={styles.hit} accessibilityRole="button">
+          <Text style={styles.link}>Back</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  if (!course || !camera) return <SafeAreaView style={styles.screen} />; // loading: a local read, too quick for a message
 
   return (
     <View style={styles.screen}>
@@ -241,7 +252,9 @@ const styles = StyleSheet.create({
   hit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: color.onMap, backgroundColor: color.flag },
   measured: { fontSize: 20, fontWeight: "700", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
-  hint: { fontSize: 13, color: color.muted, textAlign: "center" },
+  hint: { fontSize: 15, color: color.ink, textAlign: "center" },
+  gone: { padding: 20, gap: 14, backgroundColor: color.paper },
+  link: { fontSize: 15, fontWeight: "600", color: color.green },
   body: { fontSize: 15, color: color.ink, textAlign: "center" },
   attribution: { fontSize: 11, color: color.muted, textAlign: "center", paddingBottom: 4 },
 });

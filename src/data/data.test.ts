@@ -6,7 +6,7 @@ import { migrations } from "./migrations";
 import { courseRefFor, getCourse, PLAYING_HERE, removeCourse, saveCourse, savedCourses } from "./courses";
 import { parseCourse, parseSearch } from "../sources/osm";
 import { greenTaps, setGreenTap } from "./greenTaps";
-import { courseHeights, fetchHeights, fetchingHeights, holesWithoutHeights, saveHeights } from "./elevation";
+import { courseHeights, fetchHeights, fetchingHeights, heightsFailure, holesWithoutHeights, saveHeights } from "./elevation";
 import { fixLog } from "../round/fixLog";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
@@ -428,6 +428,7 @@ test("heights fetch hole by hole; a stop at hole 8 keeps 1–7, and the rerun fe
   expect(asked).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   expect(seen[0]).toBe(true); // the screen hears it start...
   expect(seen.at(-1)).toBe(false); // ...and stop
+  expect(heightsFailure(id)).toEqual(new Error("offline")); // the Course screen says why
   const saved = await courseHeights(db, id);
   expect([...saved.keys()]).toEqual(holes18.slice(0, 7).map((h) => h.id));
   expect(holesWithoutHeights(holes18, saved).map((h) => h.index)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
@@ -443,6 +444,7 @@ test("heights fetch hole by hole; a stop at hole 8 keeps 1–7, and the rerun fe
   await fetchHeights(db, id, { holes: holes18, greens: [] }, { getSamples: async (p) => (asked.push(holeOf(p)), p.map(() => 1)) });
   expect(asked).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   expect((await courseHeights(db, id)).size).toBe(18);
+  expect(heightsFailure(id)).toBeUndefined(); // a new fetch clears the old reason
   expect(fetchingHeights(id)).toBe(false);
 });
 

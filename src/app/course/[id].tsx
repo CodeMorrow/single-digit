@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { removeCourse } from "@/data/courses";
-import { fetchHeights, holesWithoutHeights } from "@/data/elevation";
+import { fetchHeights, heightsFailure, holesWithoutHeights } from "@/data/elevation";
+import { failText } from "@/failText";
 import { useCourse, usePlayingRound } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
 import { color } from "@/theme";
@@ -21,6 +22,10 @@ export default function Course() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   useAnnounce(failed);
+  const stopped = course && !course.fetching ? heightsFailure(course.id) : undefined;
+  const heightsNote = stopped ? `Heights stopped. ${failText(stopped, "Getting heights", "heights server")}` : undefined;
+  useAnnounce(heightsNote);
+  useAnnounce(playingError ? "Open rounds couldn't be read. Close the app and open it again." : undefined);
   const remove = () =>
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -69,7 +74,7 @@ export default function Course() {
 
   const withLines = holes.filter((h) => h.line.length).length;
   const have = withLines - holesWithoutHeights(holes, course.heights).length;
-  const getRest = () => fetchHeights(db, course.id, course.features).catch(() => {}); // a stop shows as the same line again
+  const getRest = () => fetchHeights(db, course.id, course.features).catch(() => {}); // a stop shows as heightsNote
 
   const openRound = (roundId: string) => router.push({ pathname: "/round/[id]", params: { id: roundId } });
   const start = async () => {
@@ -103,6 +108,7 @@ export default function Course() {
           ) : have < withLines ? (
             <>
               <Text style={styles.muted}>Heights for {have} of {withLines} holes</Text>
+              {heightsNote ? <Text style={styles.muted}>{heightsNote}</Text> : null}
               <Pressable onPress={getRest} style={styles.textButton} accessibilityRole="button">
                 <Text style={styles.link}>Get the rest</Text>
               </Pressable>

@@ -124,4 +124,5 @@ test('a measured point: yards from you and to the pin, each only when known', ()
   expect(pointYards(at(0, 0), at(0, -100), at(0, 50))).toEqual({ fromYou: yd(100), toPin: yd(50) });
   expect(pointYards(at(0, 0), undefined, at(0, 50))).toEqual({ fromYou: undefined, toPin: yd(50) });
   expect(pointYards(at(0, 0), at(0, -100), undefined)).toEqual({ fromYou: yd(100), toPin: undefined });
+  expect(pointYards(at(0, 0), at(0, 0), at(0, 0))).toEqual({ fromYou: 0, toPin: 0 });
 });

@@ -94,14 +94,15 @@ export default function HoleMap() {
             ))}
             {toward
               ? RINGS_YD.map((r) => (
-                  <Marker key={`l${r}`} coordinate={latLng(pointAtYd(pinAt, toward, r))} anchor={{ x: 0.5, y: 0.5 }}>
+                  <Marker key={`l${r}`} coordinate={latLng(pointAtYd(pinAt, toward, r))} anchor={{ x: 0.5, y: 0.5 }} stopPropagation>
                     <View style={styles.ringLabel}>
                       <Text style={styles.ringText}>{r}</Text>
                     </View>
                   </Marker>
                 ))
               : null}
-            <Marker coordinate={latLng(pinAt)} title="Pin" pinColor={color.flag} />
+            {/* stopPropagation: a tap on the pin or a ring label must not set the pin or measure */}
+            <Marker coordinate={latLng(pinAt)} title="Pin" pinColor={color.flag} stopPropagation />
           </>
         ) : null}
         {point ? (
@@ -148,9 +149,11 @@ export default function HoleMap() {
               .filter(Boolean)
               .join(" · ") || "Waiting for GPS"}
           </Text>
-        ) : green ? (
-          <Text style={styles.hint}>Tap the green to set the pin. Tap anywhere else to measure.</Text>
-        ) : null}
+        ) : (
+          <Text style={styles.hint}>
+            {green ? "Tap the green to set the pin. Tap anywhere else to measure." : "Tap anywhere to measure."}
+          </Text>
+        )}
         {yards?.kind === "yards" && !yards.onGreen ? (
           <Text style={styles.body}>
             Front {yards.front} · Center {yards.center} · Back {yards.back}

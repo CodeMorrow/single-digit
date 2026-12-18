@@ -1,6 +1,6 @@
 import { centroid, greenFCB, teeEnd, type Feature, type LonLat, type Polygon } from '../geo/geo';
 import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
-import { hazardLabel, hazardText, hazardsInPlay, holeGreen, pointYards, roundYards, type Fix } from './yards';
+import { canAutoChange, hazardLabel, hazardText, hazardsInPlay, holeGreen, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -243,5 +243,14 @@ describe('Field Club: greens, no hole lines', () => {
     });
     expect(fcb.front).toBeLessThan(fcb.center);
     expect(fcb.center).toBeLessThan(fcb.back!);
+  });
+});
+
+describe('canAutoChange', () => {
+  test('false for 2 minutes after a hand pick, then true; true with no hand pick', () => {
+    expect(canAutoChange(1_000_000)).toBe(true);
+    expect(canAutoChange(1_000_000, 1_000_000)).toBe(false);
+    expect(canAutoChange(1_119_999, 1_000_000)).toBe(false);
+    expect(canAutoChange(1_120_000, 1_000_000)).toBe(true);
   });
 });

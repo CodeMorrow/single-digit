@@ -23,7 +23,6 @@ npm run typecheck && npm run lint && npm test
 
 - [docs/architecture.md](docs/architecture.md): stack, folders, data layer, course fetch, geometry, the first slice
 - [docs/design.md](docs/design.md): colors, type, components, screen patterns, data and storage rules
-- [docs/prd.md](docs/prd.md): the original product brief (it planned a PWA; the app is native Expo instead)
 
 ## Data
 

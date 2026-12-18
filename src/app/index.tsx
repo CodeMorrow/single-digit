@@ -77,7 +77,7 @@ function ResumeCard({ round }: { round: PlayingRound }) {
         Your round at {round.course_name} started {started} and is still open.
       </Text>
       <Pressable style={styles.primary} onPress={() => endRound(db, round.id).catch((e: Error) => Alert.alert("The round couldn't be ended", e.message))} accessibilityRole="button">
-        <Text style={styles.resumeText}>End round</Text>
+        <Text style={styles.primaryText}>End round</Text>
       </Pressable>
       {open}
     </View>
@@ -101,6 +101,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.ink,
   },
   resume: { minHeight: 60, borderRadius: 14, padding: 14, justifyContent: "center", backgroundColor: color.green },
+  primaryText: { fontSize: 17, fontWeight: "700", color: color.onInk },
   resumeText: { fontSize: 17, fontWeight: "700", color: color.onGreen },
   resumeSub: { fontSize: 14, color: color.onGreen },
   screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20, gap: 14 },

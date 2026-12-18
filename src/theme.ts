@@ -12,7 +12,8 @@ export const light = {
   noteBorder: "#E8D9A8",
   done: "#E7F0EA",
   map: "#2E4630",
-  // text on solid green and flag fills (resume card, selected chip, plays-like card)
+  // text on solid green and flag fills (resume card, selected chip, plays-like card). Dark keeps white because those
+  // fills keep their light values; screens still fill with `green`/`flag`, so dark needs fill tokens (dark-theme work).
   onGreen: "#FFFFFF",
   // text on the primary button
   onInk: "#FFFFFF",

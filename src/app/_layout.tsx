@@ -42,7 +42,7 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  error: { flex: 1, justifyContent: "center", padding: 24, gap: 12 },
+  error: { flex: 1, justifyContent: "center", padding: 24, gap: 12, backgroundColor: color.paper },
   title: { fontSize: 20, fontWeight: "600", color: color.ink },
   body: { color: color.ink },
   detail: { color: color.muted, fontSize: 12 },

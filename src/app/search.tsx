@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import * as Location from "expo-location";
 import { useSQLiteContext } from "expo-sqlite";
@@ -12,6 +12,7 @@ import { findPlace } from "@/sources/nominatim";
 import { fetchCourse, searchCourses } from "@/sources/overpass";
 import type { CourseHit } from "@/sources/osm";
 import { color } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
 
 type Stage = "fetching" | "reading" | "saving";
 const STAGES: Stage[] = ["fetching", "reading", "saving"];
@@ -42,6 +43,7 @@ export default function Search() {
   const [origin, setOrigin] = useState<{ center: LonLat; place?: string } | null>(null);
   const [hits, setHits] = useState<CourseHit[]>([]);
   const [status, setStatus] = useState<string | null>("Finding courses near you…");
+  useAnnounce(status);
   const [locationOff, setLocationOff] = useState(false);
   const [saving, setSaving] = useState<Record<string, Stage | { error: string }>>({});
   const [retry, setRetry] = useState<(() => void) | null>(null);
@@ -108,7 +110,10 @@ export default function Search() {
     if (inFlight.current.has(key)) return;
     inFlight.current.add(key);
     const stage = (s: Stage) => setSaving((m) => ({ ...m, [key]: s }));
-    const fail = (error: string) => setSaving((m) => ({ ...m, [key]: { error } }));
+    const fail = (error: string) => {
+      setSaving((m) => ({ ...m, [key]: { error } }));
+      AccessibilityInfo.announceForAccessibility(error);
+    };
     try {
       stage("fetching");
       let geo;
@@ -152,14 +157,14 @@ export default function Search() {
       {locationOff && (
         <View style={styles.note}>
           <Text style={styles.body}>Location is off, so courses near you can&apos;t be listed. Search by course or town instead.</Text>
-          <Pressable style={styles.secondary} onPress={() => Linking.openSettings()}>
+          <Pressable style={styles.secondary} onPress={() => Linking.openSettings()} accessibilityRole="button">
             <Text style={styles.secondaryText}>Open Settings</Text>
           </Pressable>
         </View>
       )}
       {status && <Text style={styles.muted}>{status}</Text>}
       {retry && (
-        <Pressable style={[styles.secondary, styles.start]} onPress={retry}>
+        <Pressable style={[styles.secondary, styles.start]} onPress={retry} accessibilityRole="button">
           <Text style={styles.secondaryText}>Try again</Text>
         </Pressable>
       )}
@@ -176,20 +181,33 @@ export default function Search() {
           const id = savedId.get(key);
           const s = saving[key];
           const busy = typeof s === "string" && !id;
+          const name = item.name ?? "Unnamed course";
           const facts = [origin && miles(origin.center, item.center), item.holesTag && `${item.holesTag} holes`].filter(Boolean).join(" · ");
           return (
             <View style={styles.row}>
               <View style={styles.rowTop}>
                 <View style={styles.rowText}>
-                  <Text style={styles.rowName}>{item.name ?? "Unnamed course"}</Text>
+                  <Text style={styles.rowName}>{name}</Text>
                   {facts !== "" && <Text style={styles.muted}>{facts}</Text>}
                 </View>
                 {id ? (
-                  <Pressable style={styles.secondary} onPress={() => router.push({ pathname: "/course/[id]", params: { id } })}>
+                  <Pressable
+                    style={styles.secondary}
+                    onPress={() => router.push({ pathname: "/course/[id]", params: { id } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name}, saved. Open`}
+                  >
                     <Text style={styles.secondaryText}>Saved ›</Text>
                   </Pressable>
                 ) : (
-                  <Pressable style={styles.secondary} disabled={busy} onPress={() => save(item)} accessibilityState={{ busy }}>
+                  <Pressable
+                    style={styles.secondary}
+                    disabled={busy}
+                    onPress={() => save(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={busy ? `Saving ${name}` : s ? `Try again, save ${name}` : `Save ${name}`}
+                    accessibilityState={{ busy, disabled: busy }}
+                  >
                     <Text style={styles.secondaryText}>{busy ? "Saving" : s ? "Try again" : "Save"}</Text>
                   </Pressable>
                 )}

@@ -8,6 +8,7 @@ import { fetchHeights, holesWithoutHeights } from "@/data/elevation";
 import { useCourse, usePlayingRound } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
 import { color } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
 
@@ -19,6 +20,7 @@ export default function Course() {
   const { data: playing, error: playingError } = usePlayingRound();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  useAnnounce(failed);
   if (error) return <Text style={[styles.body, styles.pad]}>This course couldn&apos;t be read: {error.message}</Text>;
   if (course === undefined) return null;
   if (course === null) return <Text style={[styles.body, styles.pad]}>This course isn&apos;t on the phone any more.</Text>;

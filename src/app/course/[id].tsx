@@ -7,9 +7,10 @@ import { Chevron } from "@/Icons";
 import { removeCourse } from "@/data/courses";
 import { fetchHeights, heightsFailure, holesWithoutHeights } from "@/data/elevation";
 import { failText } from "@/failText";
-import { useCourse, usePlayingRound, useSettings, useTeeSets } from "@/data/hooks";
+import { useCourse, usePastRounds, usePlayingRound, useSettings, useTeeSets } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
 import type { TeeSet } from "@/data/teeSets";
+import { handicapSummary } from "@/golf/roundStrokes";
 import { pickTee, strokesToday } from "@/golf/teePick";
 import { color, font, radius, size, teeColours } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
@@ -24,6 +25,7 @@ export default function Course() {
   const { data: playing, error: playingError } = usePlayingRound();
   const { data: tees, error: teesError } = useTeeSets(id);
   const { data: settings, error: settingsError } = useSettings();
+  const { data: rounds, error: roundsError } = usePastRounds();
   const [picked, setPicked] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -144,12 +146,12 @@ export default function Course() {
           <>
             <Text style={styles.heading} accessibilityRole="header">Before you play</Text>
             <View style={styles.card}>
-              {settingsError ? (
-                <Text style={styles.muted}>Settings couldn&apos;t be read. Close the app and open it again.</Text>
-              ) : settings ? (
+              {settingsError || roundsError ? (
+                <Text style={styles.muted}>Your index couldn&apos;t be read. Close the app and open it again.</Text>
+              ) : settings && rounds ? (
                 <View style={styles.line} accessible>
                   <Text style={styles.muted}>Your strokes today</Text>
-                  <Text style={styles.strong}>{strokesToday(tee, mapPars, settings.handicapIndex)}</Text>
+                  <Text style={styles.strong}>{strokesToday(tee, mapPars, settings.handicapIndex ?? handicapSummary(rounds).estimate)}</Text>
                 </View>
               ) : null}
             </View>

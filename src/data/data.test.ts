@@ -865,3 +865,26 @@ test("the drive stepper starts at 235 and stops at 100 and 350", () => {
   expect([steppedDrive(null, -5), steppedDrive(235, 5), steppedDrive(100, -5), steppedDrive(350, 5)]).toEqual([235, 240, 100, 350]);
   expect([atDriveEnd(null, -5), atDriveEnd(100, -5), atDriveEnd(100, 5), atDriveEnd(350, 5)]).toEqual([false, true, false, true]);
 });
+
+test("with no GHIN index, tee off copies the app estimate from finished rounds", async () => {
+  const { db, courseId } = await setup();
+  const pars = Array(18).fill(4);
+  const teeId = await saveTeeSet(db, courseId, { name: "Blue", colour: null, rating: 72, slope: 113, yards: 6500, pars, strokeIndexes: pars.map((_, i) => i + 1) });
+  for (const score of [5, 5, 5]) {
+    const id = await teeOff(db, courseId, pars, teeId);
+    expect((await getRound(db, id))?.handicap_index).toBeNull();
+    for (let hole = 1; hole <= 18; hole++) await saveScore(db, id, hole, { score });
+    await endRound(db, id);
+  }
+  expect((await pastRounds(db)).map((r) => r.differential)).toEqual([18, 18, 18]);
+  const estimated = await teeOff(db, courseId, pars, teeId);
+  expect((await getRound(db, estimated))?.handicap_index).toBe(16);
+  await endRound(db, estimated);
+  await setSetting(db, "handicapIndex", 8.4);
+  const official = await teeOff(db, courseId, pars, teeId);
+  expect((await getRound(db, official))?.handicap_index).toBe(8.4);
+  // the round's own index sets the cap: 8 strokes, so the 12 on hole 1 counts as net double bogey 7
+  for (let hole = 1; hole <= 18; hole++) await saveScore(db, official, hole, { score: hole === 1 ? 12 : 5 });
+  await endRound(db, official);
+  expect((await pastRounds(db)).find((r) => r.id === official)?.differential).toBe(20);
+});

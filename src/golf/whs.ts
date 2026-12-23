@@ -40,14 +40,22 @@ const TABLE = [
   [7, 2, 0], [6, 2, -1], [5, 1, 0], [4, 1, -1], [3, 1, -2],
 ];
 
+// The table's row for this many differentials; past 20 it stays the 20 row. Undefined under 3.
+const tableRow = (differentials: number[]) => TABLE.find(([from]) => differentials.length >= from);
+
+/** Where, in `differentials` (newest first), the ones the estimate averages are; a tie keeps the newer. */
+export function countingDifferentials(differentials: number[]): number[] {
+  const count = tableRow(differentials)?.[1] ?? 0;
+  const latest = differentials.slice(0, 20).map((d, at) => [d, at]);
+  return latest.sort((a, b) => a[0] - b[0]).slice(0, count).map(([, at]) => at);
+}
+
 /** The unofficial index from differentials, newest first (only the latest 20 count); null under 3, at most 54.0 (5.3). */
 export function estimateIndex(differentials: number[]): number | null {
-  const latest = differentials.slice(0, 20);
-  const row = TABLE.find(([from]) => latest.length >= from);
+  const row = tableRow(differentials);
   if (!row) return null;
-  const [, count, adjust] = row;
-  const lowest = [...latest].sort((a, b) => a - b).slice(0, count);
-  return Math.min(54, round(lowest.reduce((a, b) => a + b, 0) / count + adjust, 1));
+  const lowest = countingDifferentials(differentials).map((at) => differentials[at]);
+  return Math.min(54, round(lowest.reduce((a, b) => a + b, 0) / lowest.length + row[2], 1));
 }
 
 /** The tee whose total yards is closest to drive × 28; the first wins a tie. */

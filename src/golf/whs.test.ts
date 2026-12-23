@@ -1,4 +1,4 @@
-import { courseHandicap, differential, estimateIndex, stablefordPoints, strokesOn, suggestedTee, validStrokeIndexes, type DiffHole } from './whs';
+import { courseHandicap, differential, countingDifferentials, estimateIndex, stablefordPoints, strokesOn, suggestedTee, validStrokeIndexes, type DiffHole } from './whs';
 
 const oneTo18 = Array.from({ length: 18 }, (_, i) => i + 1);
 const round18 = (score: number, strokes: number | null): DiffHole[] => oneTo18.map(() => ({ par: 4, score, strokes }));
@@ -88,4 +88,12 @@ test('suggested tee is closest to drive × 28', () => {
 test("the estimate stops at 54.0", () => {
   expect(estimateIndex([88, 88, 88])).toBe(54);
   expect(estimateIndex([55.9, 90, 90])).toBe(53.9);
+});
+
+test("the counting differentials are the lowest of the latest 20, newer first on a tie", () => {
+  expect(countingDifferentials([9, 7])).toEqual([]);
+  expect(countingDifferentials([9, 7, 8])).toEqual([1]);
+  expect(countingDifferentials([8, 6, 9, 6, 7, 10])).toEqual([1, 3]);
+  // the 21st is too old to count, however low
+  expect(countingDifferentials([...Array(20).fill(9), 1])).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
 });

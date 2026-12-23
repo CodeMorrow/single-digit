@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
-import { useSettings } from "@/data/hooks";
+import { usePastRounds, useSettings } from "@/data/hooks";
 import { atDriveEnd, indexSaver, setSetting, type Settings, steppedDrive, typedIndex } from "@/data/settings";
 import { indexText } from "@/golf/indexText";
+import { handicapSummary } from "@/golf/roundStrokes";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -31,6 +32,8 @@ function Form({ saved }: { saved: Settings }) {
   const [drive, setDrive] = useState(saved.driveYd);
   const [editing, setEditing] = useState(false);
   const typed = useRef(text);
+  // left out if the rounds can't be read; Past rounds says so
+  const { estimate, used } = handicapSummary(usePastRounds().data ?? []);
   const [save] = useState(() => indexSaver(db, saved.handicapIndex, failed));
 
   // The index is saved when the field is left, not per keystroke, so "5" isn't kept on the way to "55". Going back
@@ -82,6 +85,11 @@ function Form({ saved }: { saved: Settings }) {
           />
           {problem ? <Text style={styles.warn}>{problem}</Text> : null}
           <Text style={styles.note}>Used for strokes and net scores. A plus handicap is typed with its sign, like +2.1. Leave empty if you have none.</Text>
+          {estimate === null ? null : (
+            <Text style={styles.note}>
+              App estimate from {used} rounds: {indexText(estimate)}, unofficial. Used for strokes while the field is empty.
+            </Text>
+          )}
         </View>
 
         <View style={styles.card}>

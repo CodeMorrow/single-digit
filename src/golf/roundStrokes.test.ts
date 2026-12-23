@@ -1,4 +1,4 @@
-import { holePoints, holeStrokesText, netTotals, roundStrokes, roundStrokesText, strokeDots } from "./roundStrokes";
+import { holePoints, holeStrokesText, netTotals, roundStrokes, roundStrokesText, strokeDots, handicapSummary, roundDifferential } from "./roundStrokes";
 
 const pars = Array<number>(18).fill(4);
 const indexes = Array.from({ length: 18 }, (_, i) => 18 - i);
@@ -60,4 +60,31 @@ test("wording for strokes, including a plus handicap", () => {
     "you gave back 2 strokes",
   ]);
   expect([0, 1, 2, -2].map(strokeDots)).toEqual(["", "•", "••", "++"]);
+});
+
+test("a differential needs a rated tee and 18 scored holes, and caps each hole", () => {
+  const pars = Array(18).fill(4);
+  const snapshot = {
+    handicap_index: 18,
+    rating: 72,
+    slope: 113,
+    pars: JSON.stringify(pars),
+    stroke_indexes: JSON.stringify(pars.map((_, i) => i + 1)),
+  };
+  // 18 strokes, so one a hole: a 12 counts as 4 + 2 + 1 = 7
+  const card = pars.map((par, i) => ({ par, score: i === 0 ? 12 : 5 }));
+  expect(roundDifferential(snapshot, card)).toBe(20);
+  // before there is an index the cap is par + 5
+  expect(roundDifferential({ ...snapshot, handicap_index: null }, card)).toBe(22);
+  expect(roundDifferential({ ...snapshot, rating: null }, card)).toBeNull();
+  expect(roundDifferential({ ...snapshot, slope: null }, card)).toBeNull();
+  expect(roundDifferential(snapshot, card.slice(1))).toBeNull();
+});
+
+test("the summary skips rounds with no differential and marks the ones that count", () => {
+  const rounds = [["a", 10], ["b", null], ["c", 8], ["d", 12]] as const;
+  const summary = handicapSummary(rounds.map(([id, differential]) => ({ id, differential })));
+  expect(summary).toEqual({ estimate: 6, used: 3, counting: new Set(["c"]) });
+  expect(handicapSummary(Array.from({ length: 25 }, (_, i) => ({ id: String(i), differential: 10 }))).used).toBe(20);
+  expect(handicapSummary([])).toEqual({ estimate: null, used: 0, counting: new Set() });
 });

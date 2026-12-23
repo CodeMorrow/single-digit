@@ -76,6 +76,10 @@ const version = (raw: DatabaseSync) => (raw.prepare("PRAGMA user_version").get()
 
 const miracleHill = { osm_type: "way" as const, osm_id: 123, name: "Miracle Hill", lat: 41.29, lon: -96.13 };
 
+// A course saved on this phone, without the map a test doesn't need.
+const cache = (raw: DatabaseSync, id: string) =>
+  raw.prepare("INSERT INTO course (course_ref_id, tags, outline, bbox, bytes, saved_at) VALUES (?, '{}', '[]', '[]', 0, '')").run(id);
+
 async function setup() {
   const { db, raw } = memoryDb();
   await migrate(db);
@@ -407,6 +411,8 @@ test("heights save per hole, read back by OSM hole id with their nulls, and a re
   const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
   const seen: [string, boolean][] = [];
   const off = onChange((t) => seen.push([t, inTransaction]));
+  cache(raw, courseId);
+  cache(raw, other);
   await saveHeights(db, courseId, "way/1", GRID);
   await saveHeights(db, courseId, "way/2", { ...GRID, m: [1, 2, 3, 4, 5, 6] });
   await saveHeights(db, other, "way/1", { ...GRID, m: [5, 6, 7, 8, 9, 10] });
@@ -443,17 +449,26 @@ test("a grid whose cells don't match its size writes nothing", async () => {
 
 test("a corrupt row reads as missing; the other holes still read", async () => {
   const { db, raw, courseId } = await setup();
+  cache(raw, courseId);
   await saveHeights(db, courseId, "way/1", GRID);
   await saveHeights(db, courseId, "way/2", GRID);
   raw.exec("UPDATE elevation SET grid = '{not json' WHERE hole_id = 'way/2'");
   expect([...(await courseHeights(db, courseId)).keys()]).toEqual(["way/1"]);
 });
 
+test("heights that arrive after Remove are not saved", async () => {
+  const { db, raw, courseId } = await setup();
+  cache(raw, courseId);
+  await Promise.all([removeCourse(db, courseId), saveHeights(db, courseId, "way/1", GRID)]);
+  expect(await courseHeights(db, courseId)).toEqual(new Map());
+});
+
 test("remove from phone deletes the course's heights, not another course's, and not while a round there plays", async () => {
-  const { db } = memoryDb();
+  const { db, raw } = memoryDb();
   await migrate(db);
   const id = await saveCourse(db, miracleHit, miracleGeo);
   const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  cache(raw, other);
   await saveHeights(db, id, "way/1", GRID);
   await saveHeights(db, other, "way/1", GRID);
   const round = await teeOff(db, id);

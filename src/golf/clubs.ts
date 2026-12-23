@@ -19,9 +19,11 @@ export type Club = {
 
 /** Where the ball lay before the shot. */
 export type Mark = {
+  id: string;
   roundId: string;
   holeIndex: number;
   clubId: string | null;
+  swing: Swing;
   lat: number;
   lon: number;
   lie: Lie;
@@ -49,8 +51,8 @@ export const startingBag = (driveYd: number) =>
   STARTING.map(([type, name, yd]) => ({ type, name, carryYd: Math.round((driveYd * yd) / 235) }));
 
 /** Every mark with its distance to the next one on the same hole of the same round, oldest first. */
-export function shotDistances(marks: Mark[]): Shot[] {
-  const next = new Map<string, Mark>();
+export function shotDistances<M extends Mark>(marks: M[]): (M & Shot)[] {
+  const next = new Map<string, M>();
   return [...marks]
     .sort((a, b) => b.markedAt.localeCompare(a.markedAt))
     .map((mark) => {
@@ -73,14 +75,14 @@ function quantile(sorted: number[], q: number): number {
 
 /**
  * The club's number: the typed one until there are 5 shots that count, then their median. `mostLand` is the middle
- * half. Sand, recovery, duffs under half the typed number and shots from before it was typed don't count.
- * shortcut: a mark has no swing length, so partials over half the typed number pull a wedge down; store the swing on
- * the mark when a wedge's number reads short.
+ * half. Partial swings, sand, recovery, duffs under half the typed number and shots from before it was typed don't
+ * count.
  */
 export function clubNumber(club: Club, shots: Shot[]) {
   const counted = shots
     .flatMap((s) =>
       s.clubId === club.id &&
+      s.swing === "full" &&
       s.yd !== null &&
       s.yd >= club.carryYd / 2 &&
       s.lie !== "bunker" &&

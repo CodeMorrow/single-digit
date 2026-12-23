@@ -14,9 +14,11 @@ const club = (over: Partial<Club> = {}): Club => ({
 });
 
 const mark = (over: Partial<Mark> = {}): Mark => ({
+  id: "s",
   roundId: "r1",
   holeIndex: 0,
   clubId: "7i",
+  swing: "full",
   lat: 41.3,
   lon: -96.1,
   lie: "fairway",
@@ -72,7 +74,7 @@ test.each<[number, string]>([
   [30, "high"],
 ])("%i shots are %s", (n, trust) => expect(clubNumber(club(), shots(Array(n).fill(150))).trust).toBe(trust));
 
-test("leaves out other clubs, sand, recovery, duffs and shots from before the number was typed", () => {
+test("leaves out other clubs, partial swings, sand, recovery, duffs and shots from before the number was typed", () => {
   const counted = [
     ...shots([80, 150, 150, 150, 150]),
     ...shots([150], { markedAt: "2027-05-01T00:00:00Z" }),
@@ -80,6 +82,7 @@ test("leaves out other clubs, sand, recovery, duffs and shots from before the nu
   const out = [
     ...shots([79]),
     ...shots([150], { clubId: "8i" }),
+    ...shots([150], { swing: "chest" }),
     ...shots([150], { lie: "bunker" }),
     ...shots([150], { lie: "recovery" }),
     ...shots([150], { markedAt: "2027-04-30T00:00:00Z" }),

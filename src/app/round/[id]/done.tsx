@@ -154,7 +154,7 @@ function Form({
                   accessibilityState={{ selected: n === hole }}
                   accessibilityLabel={`Hole ${n}`}
                 >
-                  <Text style={[styles.chipText, n === hole && styles.chipTextOn]}>{n}</Text>
+                  <Text style={[styles.chipText, n === hole && styles.chipTextOn]} maxFontSizeMultiplier={1.4}>{n}</Text>
                 </Pressable>
               ))}
             </View>
@@ -171,6 +171,8 @@ function Form({
             </Pressable>
           )}
         </View>
+
+        {fixHoles && saved?.score == null ? <Text style={styles.sub}>Not scored yet. Save change adds this score.</Text> : null}
 
         <View style={styles.scoreCard}>
           <Step label="One less" sign="−" disabled={score <= 1} onPress={() => setScore(score - 1)} />

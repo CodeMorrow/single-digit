@@ -111,6 +111,7 @@ function Tile({ value, label }: { value: string; label: string }) {
 function Nine({ title, foot, holes, first }: { title: string; foot: string; holes: RoundHole[]; first: number }) {
   const sum = totals(holes).total;
   const putts = putting(holes);
+  const par = parOf(holes);
   return (
     <View style={styles.group}>
       <Text style={styles.groupTitle} accessibilityRole="header">{title}</Text>
@@ -131,8 +132,17 @@ function Nine({ title, foot, holes, first }: { title: string; foot: string; hole
               .join(", ")}
           />
         ))}
-        <Row cells={[foot, parOf(holes) ?? "–", sum.holes ? sum.score : "–", putts.holes ? putts.putts : "–"]} style={styles.footText} />
+        <Row
+          cells={[foot, par ?? "–", sum.holes ? sum.score : "–", putts.holes ? putts.putts : "–"]}
+          label={`${foot}, ${par === null ? "par unknown" : `par ${par}`}, ${sum.holes ? `score ${sum.score}` : "not scored"}${putts.holes ? `, ${putts.putts} putts` : ""}`}
+          style={styles.footText}
+        />
       </View>
+      {sum.holes && (sum.holes < holes.length || putts.holes < sum.holes) ? (
+        <Text style={styles.muted}>
+          {foot}: score covers {sum.holes} of {holes.length} holes{putts.holes ? `, putts cover ${putts.holes}` : ""}
+        </Text>
+      ) : null}
     </View>
   );
 }

@@ -719,10 +719,10 @@ test("tee sets: add, edit, list by length, per course", async () => {
   const id = await saveTeeSet(db, courseId, blue);
   await saveTeeSet(db, other, blue);
   expect((await teeSets(db, courseId)).map((t) => t.id)).toEqual([id, red]);
-  expect((await teeSets(db, courseId))[0]).toEqual({ ...blue, name: "Blue", id, course_ref_id: courseId });
+  expect((await teeSets(db, courseId))[0]).toEqual({ ...blue, name: "Blue", id, course_ref_id: courseId, updated_at: expect.any(String) });
   const fixed = { ...blue, name: "Back", colour: null, rating: 72, slope: 130, yards: 5000, pars: [5], strokeIndexes: [1] };
   expect(await saveTeeSet(db, courseId, fixed, id)).toBe(id);
-  expect((await teeSets(db, courseId))[1]).toEqual({ ...fixed, id, course_ref_id: courseId });
+  expect((await teeSets(db, courseId))[1]).toEqual({ ...fixed, id, course_ref_id: courseId, updated_at: expect.any(String) });
   await expect(saveTeeSet(db, other, blue, id)).rejects.toThrow(/gone/);
   off();
   expect(events).toEqual(["tee_set", "tee_set", "tee_set", "tee_set"]);

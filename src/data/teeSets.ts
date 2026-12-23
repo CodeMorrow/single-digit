@@ -11,9 +11,10 @@ export type TeeSet = {
   /** Both in hole order, null where not typed. */
   pars: (number | null)[];
   strokeIndexes: (number | null)[];
+  updated_at: string;
 };
 
-export type TeeSetEntry = Omit<TeeSet, "id" | "course_ref_id">;
+export type TeeSetEntry = Omit<TeeSet, "id" | "course_ref_id" | "updated_at">;
 
 const between = (n: number, min: number, max: number) => n >= min && n <= max;
 const wholeBetween = (n: number, min: number, max: number) => Number.isInteger(n) && between(n, min, max);
@@ -70,7 +71,7 @@ export async function saveTeeSet(db: Db, courseRefId: string, entry: TeeSetEntry
 /** The course's tee sets, longest first. */
 export async function teeSets(db: Db, courseRefId: string): Promise<TeeSet[]> {
   const rows = await db.getAllAsync<Omit<TeeSet, "pars" | "strokeIndexes"> & { pars: string; stroke_indexes: string }>(
-    `SELECT id, course_ref_id, name, colour, rating, slope, yards, pars, stroke_indexes FROM tee_set
+    `SELECT id, course_ref_id, name, colour, rating, slope, yards, pars, stroke_indexes, updated_at FROM tee_set
      WHERE course_ref_id = ? AND deleted_at IS NULL ORDER BY yards DESC, name`,
     courseRefId,
   );

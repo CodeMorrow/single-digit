@@ -3,10 +3,11 @@ import { ActionSheetIOS, Pressable, ScrollView, StyleSheet, Text, View } from "r
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
+import { Chevron } from "@/Icons";
 import { removeCourse } from "@/data/courses";
 import { fetchHeights, heightsFailure, holesWithoutHeights } from "@/data/elevation";
 import { failText } from "@/failText";
-import { useCourse, usePlayingRound } from "@/data/hooks";
+import { useCourse, usePlayingRound, useTeeSets } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
@@ -19,6 +20,7 @@ export default function Course() {
   const db = useSQLiteContext();
   const { data: course, error } = useCourse(id);
   const { data: playing, error: playingError } = usePlayingRound();
+  const { data: tees, error: teesError } = useTeeSets(id);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   useAnnounce(failed);
@@ -26,6 +28,8 @@ export default function Course() {
   const heightsNote = stopped ? `Heights stopped. ${failText(stopped, "Getting heights", "heights server")}` : undefined;
   useAnnounce(heightsNote);
   useAnnounce(playingError ? "Open rounds couldn't be read. Close the app and open it again." : undefined);
+  useAnnounce(teesError ? "Tee sets couldn't be read. Close the app and open it again." : undefined);
+  const editTee = (tee?: string) => router.push({ pathname: "/course/[id]/tee-set", params: { id, tee } });
   const remove = () =>
     ActionSheetIOS.showActionSheetWithOptions(
       {
@@ -115,6 +119,19 @@ export default function Course() {
             </>
           ) : null}
         </View>
+        <View style={styles.card}>
+          {teesError ? <Text style={styles.muted}>Tee sets couldn&apos;t be read. Close the app and open it again.</Text> : null}
+          {tees?.map((t) => (
+            <Pressable key={t.id} onPress={() => editTee(t.id)} style={styles.row} accessibilityRole="button" accessibilityLabel={`Fix ${t.name} tees, ${t.yards} yards`}>
+              <Text style={[styles.body, styles.grow]}>{t.name} tees</Text>
+              <Text style={styles.muted}>{t.yards} yd</Text>
+              <Chevron color={color.muted} />
+            </Pressable>
+          ))}
+          <Pressable onPress={() => editTee()} style={styles.textButton} accessibilityRole="button">
+            <Text style={styles.link}>Add a tee set</Text>
+          </Pressable>
+        </View>
         {playingHere ? (
           <Text style={styles.muted}>Remove from phone is off while a round on this course is open.</Text>
         ) : (
@@ -172,6 +189,8 @@ const styles = StyleSheet.create({
   textButton: { minHeight: 44, justifyContent: "center" },
   link: { ...font.semibold, fontSize: size.body, color: color.green },
   pad: { padding: 20, gap: 14 },
+  row: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+  grow: { flex: 1 },
   title: { ...font.display, fontSize: size.title, color: color.ink },
   card: { backgroundColor: color.card, borderColor: color.line, borderWidth: 1, borderRadius: radius.card, padding: 14, gap: 6 },
   body: { ...font.regular, fontSize: size.body, color: color.ink },

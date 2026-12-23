@@ -42,12 +42,12 @@ export type CourseHit = {
 export type Hole = HoleLine & { index: number; par?: number; strokeIndex?: number; greenId?: string };
 
 /**
- * Greens but no hole lines (Field Club): a stand-in list of n holes from OSM's `holes` tag, else 18, each with no line,
- * no green and no par, so the arrows and picker work and every hole reads as not mapped. Run when the course is read,
- * so courses saved before this get it too. Courses with hole lines, or with no greens either, are left as they are.
+ * No hole lines (Field Club has only greens; some courses have nothing): a stand-in list of n holes from OSM's `holes`
+ * tag, else 18, each with no line, no green and no par, so the arrows, picker and Hole done work and every hole reads as
+ * not mapped. Run when the course is read, so courses saved before this get it too.
  */
-export function withPlaceholderHoles(holes: Hole[], greens: Feature[], tags: Record<string, string>): Hole[] {
-  if (holes.length || !greens.length) return holes;
+export function withPlaceholderHoles(holes: Hole[], tags: Record<string, string>): Hole[] {
+  if (holes.length) return holes;
   const tag = Number(tags.holes);
   // over 72 is a mapping error (big clubs tag 54), not a hole count
   const n = Number.isInteger(tag) && tag > 0 && tag <= 72 ? tag : 18;

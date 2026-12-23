@@ -222,7 +222,7 @@ describe('Field Club: greens, no hole lines', () => {
   const geo = parseCourse(raw, refs);
 
   test('18 placeholder holes (no holes tag in OSM, so 18 is the default), all not mapped, pars unknown', () => {
-    const holes = withPlaceholderHoles(geo.holes, geo.greens, geo.tags);
+    const holes = withPlaceholderHoles(geo.holes, geo.tags);
     expect(geo.tags.holes).toBeUndefined();
     expect(holes.map((h) => h.index)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
     for (const h of holes) {

@@ -54,7 +54,7 @@ export function useCourse(id: string) {
       const course = await getCourse(db, id);
       if (!course) return course;
       const { features, tags } = course;
-      const holes = withPlaceholderHoles(features.holes, features.greens, tags);
+      const holes = withPlaceholderHoles(features.holes, tags);
       return { ...course, features: { ...features, holes }, taps: await greenTaps(db, id) };
     },
     [id],

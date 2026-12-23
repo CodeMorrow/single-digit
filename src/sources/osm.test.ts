@@ -265,17 +265,19 @@ describe('parseCourse, made up', () => {
 });
 
 describe('withPlaceholderHoles', () => {
-  const greens = [{ id: 'g', poly: [[[0, 0], [1, 0], [1, 1], [0, 0]]] as LonLat[][] }];
   test("n holes from OSM's holes tag, else 18", () => {
-    expect(withPlaceholderHoles([], greens, { holes: '9' }).map((h) => h.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(withPlaceholderHoles([], greens, { holes: '27' })).toHaveLength(27);
-    expect(withPlaceholderHoles([], greens, { holes: '72' })).toHaveLength(72);
-    for (const holes of ['', '0', '-9', '9;18', '9.5', 'nine', '73', '100000']) expect(withPlaceholderHoles([], greens, { holes })).toHaveLength(18);
-    expect(withPlaceholderHoles([], greens, {})[17]).toEqual({ id: 'placeholder-18', index: 18, line: [] });
+    expect(withPlaceholderHoles([], { holes: '9' }).map((h) => h.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(withPlaceholderHoles([], { holes: '27' })).toHaveLength(27);
+    expect(withPlaceholderHoles([], { holes: '72' })).toHaveLength(72);
+    for (const holes of ['', '0', '-9', '9;18', '9.5', 'nine', '73', '100000']) expect(withPlaceholderHoles([], { holes })).toHaveLength(18);
+    expect(withPlaceholderHoles([], {})[17]).toEqual({ id: 'placeholder-18', index: 18, line: [] });
   });
-  test('holes with lines, or no greens at all, are left as they are', () => {
+  test('nothing mapped at all still gets holes, so the round can be scored', () => {
+    expect(withPlaceholderHoles([], { holes: '9' })).toHaveLength(9);
+    expect(withPlaceholderHoles([], {})).toHaveLength(18);
+  });
+  test('holes with lines are left as they are', () => {
     const holes = [{ id: 'h', index: 1, line: [[0, 0], [1, 1]] as LonLat[] }];
-    expect(withPlaceholderHoles(holes, greens, { holes: '9' })).toBe(holes);
-    expect(withPlaceholderHoles([], [], { holes: '9' })).toEqual([]);
+    expect(withPlaceholderHoles(holes, { holes: '9' })).toBe(holes);
   });
 });

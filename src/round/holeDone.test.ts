@@ -16,6 +16,7 @@ test("opens on the hole just left only while it's unscored and you're still on t
 test("saving moves on from the current hole only, and the last hole finishes", () => {
   const holes = [1, 2, 3];
   expect(afterSave(holes, 1, 1)).toBe(2);
+  expect(afterSave(holes, 2, 2)).toBe(3);
   expect(afterSave(holes, 1, 2)).toBe(2);
   expect(afterSave(holes, 2, 1)).toBe(1);
   expect(afterSave(holes, 3, 3)).toBeUndefined();

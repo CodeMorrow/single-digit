@@ -1,3 +1,4 @@
+import { mergedPars } from "../golf/teePick";
 import type { Pin } from "../round/yards";
 import { fixLogFile, stopFixLog } from "../round/fixLog";
 import { type Db, emitChange, newId, now } from "./db";
@@ -33,7 +34,6 @@ export async function teeOff(db: Db, courseRefId: string, pars: (number | null)[
   if (tee === undefined) throw new Error("That tee set is gone, so the round wasn't started");
   // the app's own estimate, for a golfer with no index, joins here once rounds have differentials
   const { handicapIndex } = await getSettings(db);
-  const holes = Math.max(pars.length, tee?.pars.length ?? 0);
   const id = newId();
   const t = now();
   await db.runAsync(
@@ -45,7 +45,7 @@ export async function teeOff(db: Db, courseRefId: string, pars: (number | null)[
     tee?.name ?? null,
     tee?.rating ?? null,
     tee?.slope ?? null,
-    JSON.stringify(Array.from({ length: holes }, (_, i) => tee?.pars[i] ?? pars[i] ?? null)),
+    JSON.stringify(mergedPars(tee?.pars ?? [], pars)),
     tee ? JSON.stringify(tee.strokeIndexes) : null,
     handicapIndex,
     t,

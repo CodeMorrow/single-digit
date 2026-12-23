@@ -6,15 +6,8 @@ import { useSQLiteContext } from "expo-sqlite";
 import { useCourse, useTeeSets } from "@/data/hooks";
 import { saveTeeSet, type TeeSet } from "@/data/teeSets";
 import { indexProblem, teeEntry, type TeeForm, teeForm } from "@/golf/teeForm";
-import { color, font, radius, size } from "@/theme";
+import { color, font, radius, size, teeColours } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
-
-const COLOURS = [
-  ["Blue", "#2B5DB8"],
-  ["White", "#FFFFFF"],
-  ["Gold", "#D4A72C"],
-  ["Red", "#C23B22"],
-];
 
 type Hole = { index: number; par?: number; strokeIndex?: number };
 
@@ -110,7 +103,7 @@ function Form({ courseId, holes, tees, tee }: { courseId: string; holes: Hole[];
       >
         <Text style={styles.heading}>Tee color</Text>
         <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Tee color">
-          {COLOURS.map(([name, hex]) => (
+          {teeColours.map(([name, hex]) => (
             <Pressable
               key={name}
               onPress={() => change({ colour: name })}

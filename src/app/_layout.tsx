@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { useFonts } from "expo-font";
+import * as SplashScreen from "expo-splash-screen";
 import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
 import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
@@ -11,12 +12,18 @@ import { migrate } from "@/data/db";
 import { color, font, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
+// Without this the splash hides while the layout still renders nothing.
+SplashScreen.preventAutoHideAsync();
+
 export default function RootLayout() {
   const [error, setError] = useState<Error | null>(null);
   // A font that fails to load falls back to the system font rather than blocking the app.
   const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_600SemiBold, Inter_700Bold, SpaceGrotesk_700Bold });
   useAnnounce(error ? "Your data couldn't be opened. Nothing was deleted." : null);
   // shortcut: no Export button yet; add it here when export exists.
+  useEffect(() => {
+    if (fontsLoaded || fontError) SplashScreen.hide();
+  }, [fontsLoaded, fontError]);
   if (!fontsLoaded && !fontError) return null;
   if (error) {
     return (

@@ -78,4 +78,20 @@ export const migrations: string[][] = [
       PRIMARY KEY (course_ref_id, hole_id)
     )`,
   ],
+  [
+    // One row per scored hole; hole_index is the play order, like round.current_hole. Totals are counted on read.
+    `CREATE TABLE hole_score (
+      id TEXT PRIMARY KEY NOT NULL,
+      round_id TEXT NOT NULL REFERENCES round (id),
+      hole_index INTEGER NOT NULL,
+      score INTEGER NOT NULL,
+      putts INTEGER,
+      penalties INTEGER,
+      fairway TEXT CHECK (fairway IN ('hit', 'left', 'right')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )`,
+    `CREATE UNIQUE INDEX hole_score_hole ON hole_score (round_id, hole_index) WHERE deleted_at IS NULL`,
+  ],
 ];

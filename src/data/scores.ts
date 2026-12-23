@@ -1,0 +1,63 @@
+import type { Fairway, HoleScore } from "../golf/score";
+import { type Db, emitChange, newId, now } from "./db";
+
+export type ScoreEntry = { score: number; putts?: number | null; penalties?: number | null; fairway?: Fairway | null };
+
+const whole = (n: number, min: number) => Number.isInteger(n) && n >= min;
+
+/**
+ * Saves hole `hole` (play order, from 1) of a round, replacing what was there: an optional field left out is cleared.
+ * Finished rounds can be written too (fix a score); a deleted round can't.
+ */
+export async function saveScore(db: Db, roundId: string, hole: number, entry: ScoreEntry): Promise<void> {
+  const { score, putts = null, penalties = null, fairway = null } = entry;
+  if (!whole(hole, 1)) throw new Error(`Not a hole number: ${hole}`);
+  if (!whole(score, 1)) throw new Error(`Not a score: ${score}`);
+  if (putts !== null && !(whole(putts, 0) && putts <= score)) throw new Error(`Not a number of putts: ${putts}`);
+  if (penalties !== null && !whole(penalties, 0)) throw new Error(`Not a number of penalties: ${penalties}`);
+  const t = now();
+  const { changes } = await db.runAsync(
+    `INSERT INTO hole_score (id, round_id, hole_index, score, putts, penalties, fairway, created_at, updated_at)
+     SELECT ?, id, ?, ?, ?, ?, ?, ?, ? FROM round WHERE id = ? AND deleted_at IS NULL
+     ON CONFLICT (round_id, hole_index) WHERE deleted_at IS NULL DO UPDATE SET
+       score = excluded.score, putts = excluded.putts, penalties = excluded.penalties, fairway = excluded.fairway,
+       updated_at = excluded.updated_at`,
+    newId(),
+    hole,
+    score,
+    putts,
+    penalties,
+    fairway,
+    t,
+    t,
+    roundId,
+  );
+  if (!changes) throw new Error("That round is gone, so the score wasn't saved");
+  emitChange("hole_score");
+}
+
+export type RoundHole = HoleScore & { penalties: number | null };
+
+/**
+ * One entry per course hole, in play order, with `score: null` where nothing is saved, so out and in don't shift.
+ * Par comes from the tee-off snapshot. Empty for a deleted or unknown round.
+ */
+export async function roundHoles(db: Db, roundId: string): Promise<RoundHole[]> {
+  const round = await db.getFirstAsync<{ pars: string | null }>(
+    "SELECT pars FROM round WHERE id = ? AND deleted_at IS NULL",
+    roundId,
+  );
+  if (!round) return [];
+  const pars: (number | null)[] = JSON.parse(round.pars ?? "[]");
+  const rows = await db.getAllAsync<Omit<RoundHole, "par" | "score"> & { hole_index: number; score: number }>(
+    "SELECT hole_index, score, putts, penalties, fairway FROM hole_score WHERE round_id = ? AND deleted_at IS NULL",
+    roundId,
+  );
+  const saved = new Map(rows.map(({ hole_index, ...r }) => [hole_index, r]));
+  // a saved hole past the snapshot still shows rather than silently dropping out of the total
+  const count = Math.max(pars.length, ...saved.keys());
+  return Array.from({ length: count }, (_, i) => ({
+    par: pars[i] ?? null,
+    ...(saved.get(i + 1) ?? { score: null, putts: null, penalties: null, fairway: null }),
+  }));
+}

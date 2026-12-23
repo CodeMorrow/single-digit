@@ -24,16 +24,18 @@ export function scoreName(score: number, par: number | null): string | null {
   return ['Albatross', 'Eagle', 'Birdie', 'Par', 'Bogey', 'Double bogey', 'Triple bogey'][Math.max(d, -3) + 3];
 }
 
-/** Strokes over the scored holes; toPar covers only those with a known par, and is null when there are none. */
-export type Total = { score: number; holes: number; toPar: number | null };
+/** Strokes over the scored holes; toPar covers only the `parHoles` with a known par, and is null when there are none. */
+export type Total = { score: number; holes: number; toPar: number | null; parHoles: number };
 
 function total(holes: HoleScore[]): Total {
-  const t: Total = { score: 0, holes: 0, toPar: null };
+  const t: Total = { score: 0, holes: 0, toPar: null, parHoles: 0 };
   for (const { score, par } of holes) {
     if (score === null) continue;
     t.score += score;
     t.holes += 1;
-    if (par !== null) t.toPar = (t.toPar ?? 0) + score - par;
+    if (par === null) continue;
+    t.toPar = (t.toPar ?? 0) + score - par;
+    t.parHoles += 1;
   }
   return t;
 }
@@ -61,4 +63,12 @@ export function fairways(holes: HoleScore[]): { hit: number; of: number } {
 export function putting(holes: HoleScore[]): { putts: number; holes: number } {
   const known = holes.flatMap((h) => (h.score === null || h.putts == null ? [] : [h.putts]));
   return { putts: known.reduce((a, b) => a + b, 0), holes: known.length };
+}
+
+/** "+9", "E", "−2". */
+export const toParText = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `−${-n}`);
+
+/** Par of all these holes; null when any is unknown, so a part sum never reads as the par. */
+export function parOf(holes: HoleScore[]): number | null {
+  return holes.reduce<number | null>((sum, { par }) => (sum === null || par === null ? null : sum + par), 0);
 }

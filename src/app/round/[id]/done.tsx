@@ -11,6 +11,7 @@ import { fixLog } from "@/round/fixLog";
 import { afterSave, openingHole } from "@/round/holeDone";
 import { useHole } from "@/round/useHole";
 import { Chevron } from "@/Icons";
+import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -22,27 +23,31 @@ const FAIRWAY: { value: Fairway; label: string }[] = [
   { value: "right", label: "Right" },
 ];
 
-// Hole done: the score (needed), then putts, penalties and fairway folded away. Opened from Round and Map.
+// Hole done: the score (needed), then putts, penalties and fairway folded away. Opened from Round and Map, and from the
+// scorecard of a finished round as Fix a score, which needs no course on the phone.
 export default function HoleDone() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: round, error: roundError } = useRound(id);
   const { data: course, error: courseError } = useCourse(round?.course_ref_id ?? "");
   const { data: card, error: cardError } = useRoundHoles(id);
   const { holes, holeNo: current } = useHole(round, course);
-  // chosen once, so an auto hole change underneath can't swap the hole you're typing into
-  const [picked, setPicked] = useState<number>();
+  // chosen once, so an auto hole change underneath can't swap the hole you're typing into, and finishing the round
+  // from here doesn't turn this sheet into Fix a score while it closes
+  const [opened, setOpened] = useState<{ hole: number; fix: boolean }>();
 
-  const error = roundError ?? courseError ?? cardError;
+  const fix = opened ? opened.fix : round?.status === "done";
+  const error = roundError ?? (fix ? undefined : courseError) ?? cardError;
   if (error) return <Gone text={`This hole couldn't be read. Nothing was deleted.\n\n${error.message}`} />;
-  if (round === null || (round && (round.status !== "playing" || course === null)))
-    return <Gone text="This round isn't open any more." />;
-  if (!round || !course || !card) return null;
+  if (round === null || (round && !fix && course === null)) return <Gone text="This round isn't open any more." />;
+  if (!round || !card || (!fix && !course)) return null;
 
-  const numbers = holes.map((h) => h.index);
-  if (picked === undefined) {
-    setPicked(openingHole(id, current, (n) => card[n - 1]?.score != null));
+  const numbers = fix ? card.map((_, i) => i + 1) : holes.map((h) => h.index);
+  if (!opened) {
+    setOpened({ hole: fix ? 1 : openingHole(id, current, (n) => card[n - 1]?.score != null), fix });
     return null;
   }
+  const picked = opened.hole;
+  const setPicked = (hole: number) => setOpened({ hole, fix });
   const pars: (number | null)[] = JSON.parse(round.pars ?? "[]");
   const pickHole = () =>
     ActionSheetIOS.showActionSheetWithOptions(
@@ -59,8 +64,10 @@ export default function HoleDone() {
       par={pars[picked - 1] ?? null}
       saved={card[picked - 1]}
       current={current}
-      next={afterSave(numbers, picked, current)}
+      next={fix ? undefined : afterSave(numbers, picked, current)}
       onPickHole={pickHole}
+      fixHoles={fix ? numbers : undefined}
+      onPick={setPicked}
     />
   );
 }
@@ -73,6 +80,8 @@ function Form({
   current,
   next,
   onPickHole,
+  fixHoles,
+  onPick,
 }: {
   roundId: string;
   hole: number;
@@ -81,13 +90,16 @@ function Form({
   current: number;
   next: number | undefined;
   onPickHole: () => void;
+  /** Set when fixing a finished round: the holes to pick from. */
+  fixHoles: number[] | undefined;
+  onPick: (hole: number) => void;
 }) {
   const db = useSQLiteContext();
   const [score, setScore] = useState(saved?.score ?? par ?? 4);
   const [putts, setPutts] = useState(saved?.putts ?? null);
   const [penalties, setPenalties] = useState(saved?.penalties ?? null);
   const [fairway, setFairway] = useState(saved?.fairway ?? null);
-  const [open, setOpen] = useState(putts !== null || penalties !== null || fairway !== null);
+  const [open, setOpen] = useState(!!fixHoles || putts !== null || penalties !== null || fairway !== null);
   const [busy, setBusy] = useState(false);
   const name = scoreName(score, par);
   const tooMany = (putts ?? 0) + (penalties ?? 0) > score ? "Putts and penalties add up to more than the score." : null;
@@ -99,9 +111,10 @@ function Form({
     setBusy(true);
     try {
       await saveScore(db, roundId, hole, { score, putts, penalties, fairway: par === 3 ? null : fairway });
+      if (fixHoles) return router.back();
       if (next === undefined) {
         await endRound(db, roundId);
-        return router.dismissTo("/");
+        return showScorecard(roundId);
       }
       if (next !== current) {
         // the field-test record; a failed line mustn't block the score
@@ -118,22 +131,45 @@ function Form({
   return (
     <SafeAreaView style={styles.screen} edges={["bottom"]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} disabled={busy} style={styles.back} accessibilityRole="button" accessibilityLabel={`Back to hole ${current}`}>
+        <Pressable onPress={() => router.back()} disabled={busy} style={styles.back} accessibilityRole="button" accessibilityLabel={fixHoles ? "Back to scorecard" : `Back to hole ${current}`}>
           <Chevron back color={color.green} />
-          <Text style={styles.link}>Hole {current}</Text>
+          <Text style={styles.link}>{fixHoles ? "Scorecard" : `Hole ${current}`}</Text>
         </Pressable>
         <Text style={styles.sub}>Only the score is needed</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>
+        {fixHoles ? (
+          <View style={styles.group}>
+            <Text style={styles.title} accessibilityRole="header">Fix a score</Text>
+            <Text style={styles.groupTitle}>Pick the hole</Text>
+            <View style={styles.grid}>
+              {fixHoles.map((n) => (
+                <Pressable
+                  key={n}
+                  onPress={() => onPick(n)}
+                  disabled={busy}
+                  style={[styles.gridHole, n === hole && styles.chipOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: n === hole }}
+                  accessibilityLabel={`Hole ${n}`}
+                >
+                  <Text style={[styles.chipText, n === hole && styles.chipTextOn]}>{n}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
         <View style={styles.titleRow}>
           <Text style={styles.title} accessibilityRole="header">
             Hole {hole}
             {par !== null ? ` · Par ${par}` : ""}
           </Text>
-          <Pressable onPress={onPickHole} style={styles.textButton} accessibilityRole="button">
-            <Text style={styles.link}>Change hole</Text>
-          </Pressable>
+          {fixHoles ? null : (
+            <Pressable onPress={onPickHole} style={styles.textButton} accessibilityRole="button">
+              <Text style={styles.link}>Change hole</Text>
+            </Pressable>
+          )}
         </View>
 
         <View style={styles.scoreCard}>
@@ -160,7 +196,7 @@ function Form({
 
       <View style={styles.footer}>
         {tooMany ? <Text style={styles.warn}>{tooMany}</Text> : null}
-        {next === undefined ? <Text style={styles.sub}>Last hole. Saving ends the round.</Text> : null}
+        {next === undefined && !fixHoles ? <Text style={styles.sub}>Last hole. Saving ends the round.</Text> : null}
         <Pressable
           onPress={save}
           disabled={busy || !!tooMany}
@@ -168,7 +204,7 @@ function Form({
           accessibilityRole="button"
           accessibilityState={{ disabled: busy || !!tooMany }}
         >
-          <Text style={styles.primaryText}>{next === undefined ? "Save and finish round" : `Save, go to ${next}`}</Text>
+          <Text style={styles.primaryText}>{fixHoles ? "Save change" : next === undefined ? "Save and finish round" : `Save, go to ${next}`}</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -266,6 +302,8 @@ const styles = StyleSheet.create({
   group: { gap: 8 },
   groupTitle: { ...font.bold, fontSize: size.body, color: color.ink },
   chips: { flexDirection: "row", gap: 6 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  gridHole: { width: "15%", minHeight: 48, borderRadius: radius.small, borderWidth: 1, borderColor: color.green, backgroundColor: color.card, alignItems: "center", justifyContent: "center" },
   chip: { flex: 1, minHeight: 48, borderRadius: radius.small, borderWidth: 1, borderColor: color.green, backgroundColor: color.card, alignItems: "center", justifyContent: "center" },
   chipOn: { backgroundColor: color.green },
   chipText: { ...font.semibold, fontSize: size.button, color: color.green },

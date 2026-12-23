@@ -11,6 +11,7 @@ import { useHole } from "@/round/useHole";
 import { useRoundLog } from "@/round/useRoundLog";
 import { type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
 import { Chevron, Close } from "@/Icons";
+import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -89,7 +90,7 @@ export default function Round() {
       <Message
         text="This course isn't on the phone any more, so this round has no yards. End it, or save the course again from Find a course."
         back
-        onEnd={() => endRound(db, round.id).then(() => router.dismissTo("/"), saveFailedAlert)}
+        onEnd={() => endRound(db, round.id).then(() => showScorecard(round.id), saveFailedAlert)}
       />
     );
 
@@ -105,12 +106,12 @@ export default function Round() {
   const close = () =>
     ActionSheetIOS.showActionSheetWithOptions(
       {
-        options: ["Pause, finish later", "End round", "Delete round", "Keep playing"],
+        options: ["Pause, finish later", "End round, see scorecard", "Delete round", "Keep playing"],
         cancelButtonIndex: 3,
       },
       (i) => {
         if (i === 0) router.dismissTo("/");
-        if (i === 1) endRound(db, round.id).then(() => router.dismissTo("/"), saveFailedAlert);
+        if (i === 1) endRound(db, round.id).then(() => showScorecard(round.id), saveFailedAlert);
         if (i === 2) confirmDelete();
       },
     );

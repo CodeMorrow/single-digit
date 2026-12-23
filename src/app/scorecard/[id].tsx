@@ -64,7 +64,7 @@ export default function Scorecard() {
         </Pressable>
         <View style={styles.heading}>
           <Text style={styles.course} accessibilityRole="header">{round.course_name}</Text>
-          <Text style={styles.muted}>
+          <Text style={[styles.muted, styles.right]}>
             {[date, round.tee_set_name && `${round.tee_set_name} tees`, handicap !== null && roundStrokesText(handicap)]
               .filter(Boolean)
               .join(" · ")}
@@ -252,6 +252,7 @@ const styles = StyleSheet.create({
   headText: { ...font.semibold, fontSize: size.label, color: color.muted },
   footText: { ...font.bold },
   dot: { color: color.green },
+  right: { textAlign: "right" },
   mark: { ...font.bold, minWidth: 24, lineHeight: 24, textAlign: "center" },
   ring: { borderWidth: 1.5, padding: 1.5 },
   buttons: { flexDirection: "row", gap: 8 },

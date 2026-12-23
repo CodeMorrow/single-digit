@@ -43,6 +43,8 @@ test("net and points cover only scored holes with strokes", () => {
   ];
   // the 4th hole is past the strokes, as a 19th would be
   expect(netTotals(card, [1, 1, 0])).toEqual({ net: 7, points: 4, holes: 2 });
+  // a hole worth no points still counts toward net
+  expect(netTotals([{ par: 4, score: 9 }, { par: 4, score: 4 }], [1, 0])).toEqual({ net: 12, points: 2, holes: 2 });
   expect(holePoints(card[0], 1)).toEqual(2);
   expect(holePoints(card[1], 1)).toEqual(null);
   expect(holePoints(card[3], undefined)).toEqual(null);

@@ -15,7 +15,10 @@ const CELL_MAX_SCALE = 1.4;
 // The card of one round: totals, the holes by nines with marks, Fix a score and Delete round. Golfer data only, so it
 // works after the course is removed from the phone.
 export default function Scorecard() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
+  // back to where it was opened from: Past rounds, or Play after finishing a round
+  const origin = from === "rounds" ? "Past rounds" : "Play";
+  const leave = () => (from === "rounds" ? router.back() : router.dismissTo("/"));
   const db = useSQLiteContext();
   const { data: round, error: roundError } = useRound(id);
   const { data: card, error: cardError } = useRoundHoles(id);
@@ -42,7 +45,7 @@ export default function Scorecard() {
       },
       (i) => {
         if (i !== 0) return;
-        router.dismissTo("/");
+        leave();
         deleteRound(db, round.id).catch((e: Error) =>
           Alert.alert("That couldn't be deleted", `The round or its GPS track may still be on the phone.\n\n${e.message}`),
         );
@@ -52,9 +55,9 @@ export default function Scorecard() {
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.dismissTo("/")} style={styles.back} accessibilityRole="link" accessibilityLabel="Back to Play">
+        <Pressable onPress={leave} style={styles.back} accessibilityRole="link" accessibilityLabel={`Back to ${origin}`}>
           <Chevron back color={color.green} />
-          <Text style={styles.link}>Play</Text>
+          <Text style={styles.link}>{origin}</Text>
         </Pressable>
         <View style={styles.heading}>
           <Text style={styles.course} accessibilityRole="header">{round.course_name}</Text>

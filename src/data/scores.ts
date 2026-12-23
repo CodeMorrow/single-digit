@@ -1,4 +1,4 @@
-import type { Fairway, HoleScore } from "../golf/score";
+import { type Fairway, type HoleScore, type Total, totals } from "../golf/score";
 import { type Db, emitChange, newId, now } from "./db";
 
 export type ScoreEntry = { score: number; putts?: number | null; penalties?: number | null; fairway?: Fairway | null };
@@ -64,4 +64,16 @@ export async function roundHoles(db: Db, roundId: string): Promise<RoundHole[]> 
     par: pars[i] ?? null,
     ...(saved.get(i + 1) ?? { score: null, putts: null, penalties: null, fairway: null }),
   }));
+}
+
+export type PastRound = { id: string; course_name: string; started_at: string; total: Total };
+
+/** Finished rounds, newest first, totalled the same way as the scorecard. */
+export async function pastRounds(db: Db): Promise<PastRound[]> {
+  const rounds = await db.getAllAsync<Omit<PastRound, "total">>(
+    `SELECT r.id, c.name AS course_name, r.started_at FROM round r JOIN course_ref c ON c.id = r.course_ref_id
+     WHERE r.status = 'done' AND r.deleted_at IS NULL ORDER BY r.started_at DESC`,
+  );
+  // shortcut: two queries per round; group them into one if the list gets slow
+  return Promise.all(rounds.map(async (r) => ({ ...r, total: totals(await roundHoles(db, r.id)).total })));
 }

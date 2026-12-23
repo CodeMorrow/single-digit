@@ -8,7 +8,7 @@ import { parseCourse, parseSearch } from "../sources/osm";
 import { greenTaps, setGreenTap } from "./greenTaps";
 import { courseHeights, fetchHeights, fetchingHeights, heightsFailure, holesWithoutHeights, saveHeights } from "./elevation";
 import { fixLog } from "../round/fixLog";
-import { roundHoles, saveScore } from "./scores";
+import { pastRounds, roundHoles, saveScore } from "./scores";
 import { totals } from "../golf/score";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
@@ -664,4 +664,27 @@ test("a round keeps its course name and card after the course is removed from th
   expect(name).toBe(miracleHill.name);
   expect((await getRound(db, id))?.course_name).toBe(name);
   expect(await roundHoles(db, id)).toEqual([{ par: 4, ...BLANK, score: 5 }]);
+});
+
+test("past rounds lists finished rounds only, newest first, with the scorecard's totals", async () => {
+  const { db, raw, courseId } = await setup();
+  const older = await teeOff(db, courseId, [4, null, 3]);
+  await saveScore(db, older, 1, { score: 5 });
+  await saveScore(db, older, 2, { score: 6 });
+  await saveScore(db, older, 10, { score: 4 }); // a back-nine hole counts too
+  await endRound(db, older);
+  raw.prepare("UPDATE round SET started_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").run(older);
+  const gone = await teeOff(db, courseId);
+  await endRound(db, gone);
+  await deleteRound(db, gone);
+  const newer = await teeOff(db, courseId);
+  await endRound(db, newer);
+  const playing = await teeOff(db, courseId);
+  expect((await pastRounds(db)).map((r) => r.id)).toEqual([newer, older]);
+  await deleteRound(db, playing);
+  await removeCourse(db, courseId);
+
+  const list = await pastRounds(db);
+  expect(list[0].total).toEqual({ score: 0, holes: 0, toPar: null, parHoles: 0 });
+  expect(list[1]).toMatchObject({ course_name: miracleHill.name, started_at: '2026-01-01T00:00:00.000Z', total: { score: 15, holes: 3, toPar: 1, parHoles: 1 } });
 });

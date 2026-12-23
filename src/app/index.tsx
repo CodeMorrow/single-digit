@@ -26,6 +26,12 @@ export default function Play() {
           <Text style={styles.searchText}>Find a course</Text>
         </Pressable>
       </Link>
+      <Link href="/rounds" asChild>
+        <Pressable style={styles.row} accessibilityRole="button">
+          <Text style={styles.rowName}>Past rounds</Text>
+          <Chevron color={color.green} />
+        </Pressable>
+      </Link>
       <Text style={styles.heading}>Saved on this phone</Text>
       {error && (
         <>

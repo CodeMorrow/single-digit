@@ -54,6 +54,7 @@ export default function RootLayout() {
         <Stack.Screen name="round/[id]" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="round/[id]/map" options={{ headerShown: false }} />
         <Stack.Screen name="round/[id]/done" options={{ headerShown: false, presentation: "modal" }} />
+        <Stack.Screen name="rounds" options={{ title: "Past rounds", headerBackButtonDisplayMode: "minimal" }} />
         <Stack.Screen name="scorecard/[id]" options={{ headerShown: false }} />
       </Stack>
     </SQLiteProvider>

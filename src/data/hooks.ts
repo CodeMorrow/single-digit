@@ -6,7 +6,7 @@ import { greenTaps } from "./greenTaps";
 import { courseHeights, fetchingHeights } from "./elevation";
 import { withPlaceholderHoles } from "../sources/osm";
 import { getRound, playingRound } from "./rounds";
-import { roundHoles } from "./scores";
+import { pastRounds, roundHoles } from "./scores";
 
 // Query on mount, and again when the data layer says one of these tables changed.
 function useLive<T>(load: (db: Db) => Promise<T>, tables: readonly Table[]): { data?: T; error?: Error } {
@@ -74,6 +74,8 @@ export function useRound(id: string) {
 }
 
 const SCORE_TABLES = ["round", "hole_score"] as const;
+
+export const usePastRounds = () => useLive(pastRounds, SCORE_TABLES);
 
 export function useRoundHoles(id: string) {
   const load = useCallback((db: Db) => roundHoles(db, id), [id]);

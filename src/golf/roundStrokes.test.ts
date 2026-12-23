@@ -79,6 +79,12 @@ test("a differential needs a rated tee and 18 scored holes, and caps each hole",
   expect(roundDifferential({ ...snapshot, handicap_index: 9 }, last)).toBe(19);
   // before there is an index the cap is par + 5
   expect(roundDifferential({ ...snapshot, handicap_index: null }, card)).toBe(22);
+  // with an index, the par + 5 cap is not allowed: stroke indexes that don't work out mean no differential
+  expect(roundDifferential({ ...snapshot, stroke_indexes: null }, card)).toBeNull();
+  expect(roundDifferential({ ...snapshot, stroke_indexes: JSON.stringify(pars.map(() => 1)) }, card)).toBeNull();
+  expect(roundDifferential({ ...snapshot, handicap_index: 0, stroke_indexes: null }, card)).toBeNull();
+  // without an index they don't matter
+  expect(roundDifferential({ ...snapshot, handicap_index: null, stroke_indexes: null }, card)).toBe(22);
   expect(roundDifferential({ ...snapshot, rating: null }, card)).toBeNull();
   expect(roundDifferential({ ...snapshot, slope: null }, card)).toBeNull();
   expect(roundDifferential(snapshot, card.slice(1))).toBeNull();

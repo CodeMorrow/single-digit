@@ -65,7 +65,7 @@ function detail({ started_at, total, differential }: PastRound) {
 }
 
 function about(used: number, counted: number) {
-  if (!counted) return `The app estimate needs 3 full 18-hole rounds on a tee with rating and slope. You have ${used}.`;
+  if (!counted) return `The app estimate needs 3 full 18-hole rounds on a tee with rating, slope and stroke indexes. You have ${used}.`;
   const best = counted === 1 ? "differential" : `${counted} differentials`;
   const rounds = used === 20 ? "your latest 20 rounds" : `${used} rounds`;
   const lowered = used === 3 || used === 4 || used === 6 ? " With this few, the rules also lower it a little." : "";

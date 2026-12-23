@@ -45,6 +45,7 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:cry
 let inTransaction = false;
 function memoryDb(): { db: Db; raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
+  const txn = {};
   const db = {
     execAsync: async (sql: string) => void raw.exec(sql),
     getFirstAsync: async (sql: string, ...p: SQLInputValue[]) => raw.prepare(sql).get(...p) ?? null,
@@ -57,7 +58,7 @@ function memoryDb(): { db: Db; raw: DatabaseSync } {
       raw.exec("BEGIN EXCLUSIVE");
       inTransaction = true;
       try {
-        await task(db);
+        await task(txn);
         raw.exec("COMMIT");
       } catch (e) {
         raw.exec("ROLLBACK");
@@ -67,6 +68,7 @@ function memoryDb(): { db: Db; raw: DatabaseSync } {
       }
     },
   };
+  Object.assign(txn, db);
   return { db: db as unknown as Db, raw };
 }
 
@@ -116,6 +118,34 @@ test("a failed migration rolls back with its version bump", async () => {
   await expect(migrate(failingBump, [...migrations, ["CREATE TABLE half_done (a)"]])).rejects.toThrow("bump failed");
   expect(version(raw)).toBe(migrations.length);
   expect(raw.prepare("SELECT name FROM sqlite_master WHERE name = 'half_done'").get()).toBeUndefined();
+});
+
+// expo runs a transaction on its own connection, so a write that overlaps it fails with "database is locked".
+test("writes wait their turn, and a failed one doesn't block the next", async () => {
+  let busy = false;
+  const ran: string[] = [];
+  const write = async (name: string) => {
+    if (busy) throw new Error("database is locked");
+    busy = true;
+    await new Promise((r) => setTimeout(r, 1));
+    busy = false;
+    ran.push(name);
+    if (name === "bad") throw new Error("bad write");
+  };
+  const { db } = memoryDb();
+  const locking = {
+    ...db,
+    runAsync: (sql: string) => write(sql),
+    withExclusiveTransactionAsync: () => write("txn"),
+  } as unknown as Db;
+  await migrate(locking, []);
+  const done = await Promise.allSettled([
+    locking.withExclusiveTransactionAsync(async () => {}),
+    locking.runAsync("bad"),
+    locking.runAsync("after"),
+  ]);
+  expect(done.map((d) => d.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  expect(ran).toEqual(["txn", "bad", "after"]);
 });
 
 test("a database from a newer app version is refused", async () => {

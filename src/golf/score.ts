@@ -65,6 +65,12 @@ export function putting(holes: HoleScore[]): { putts: number; holes: number } {
   return { putts: known.reduce((a, b) => a + b, 0), holes: known.length };
 }
 
+/** The mean score to one decimal over full 18-hole rounds, as short ones would drag it down; null with none. */
+export function averageScore(totals: Total[]): string | null {
+  const full = totals.filter((t) => t.holes === 18);
+  return full.length ? (full.reduce((a, t) => a + t.score, 0) / full.length).toFixed(1) : null;
+}
+
 /** "+9", "E", "−2". */
 export const toParText = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `−${-n}`);
 

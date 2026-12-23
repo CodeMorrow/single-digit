@@ -1,4 +1,4 @@
-import { fairways, greens, parOf, putting, scoreMark, scoreName, toParText, totals, type HoleScore } from './score';
+import { averageScore, fairways, greens, parOf, putting, scoreMark, scoreName, toParText, totals, type HoleScore } from './score';
 
 const circle = (count: number, filled = false) => ({ shape: 'circle', count, filled });
 const square = (count: number, filled = false) => ({ shape: 'square', count, filled });
@@ -99,4 +99,11 @@ test('to par reads as E, +n or −n', () => {
 test('par of a nine is unknown when any hole is', () => {
   expect(parOf([hole(null, 3), hole(5, 5)])).toBe(8);
   expect(parOf([hole(4), hole(4, null), hole(4)])).toBeNull();
+});
+
+test("the average is over full rounds only", () => {
+  const t = (score: number, holes: number) => ({ score, holes, toPar: null, parHoles: 0 });
+  expect(averageScore([t(80, 18), t(40, 9), t(83, 18)])).toBe("81.5");
+  expect(averageScore([t(40, 9)])).toBeNull();
+  expect(averageScore([])).toBeNull();
 });

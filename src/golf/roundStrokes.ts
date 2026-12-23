@@ -1,8 +1,16 @@
 // Strokes and net for one round, from what was copied onto it at tee off. Pure.
 import type { HoleScore } from "./score";
-import { courseHandicap, stablefordPoints, strokesOn, validStrokeIndexes } from "./whs";
+import {
+  countingDifferentials,
+  courseHandicap,
+  differential,
+  estimateIndex,
+  stablefordPoints,
+  strokesOn,
+  validStrokeIndexes,
+} from "./whs";
 
-type Snapshot = {
+export type Snapshot = {
   handicap_index: number | null;
   rating: number | null;
   slope: number | null;
@@ -40,6 +48,31 @@ export function netTotals(card: HoleScore[], strokes: number[]) {
     sum.holes += 1;
   });
   return sum;
+}
+
+/**
+ * A finished round's score differential; null without rating, slope and 18 holes with a score and a par. A round with no
+ * strokes (no index or stroke indexes at tee off) caps each hole at par + 5.
+ */
+export function roundDifferential(round: Snapshot, card: HoleScore[]): number | null {
+  const { rating, slope } = round;
+  if (rating === null || slope === null) return null;
+  const { strokes } = roundStrokes(round);
+  return differential(card.map((h, i) => ({ par: h.par, score: h.score, strokes: strokes?.[i] ?? null })), rating, slope);
+}
+
+/**
+ * The app estimate from the past `rounds`, newest first: how many rounds it `used` (those with a differential, at most
+ * 20), and the ids of the ones it averages.
+ */
+export function handicapSummary(rounds: { id: string; differential: number | null }[]) {
+  const rated = rounds.filter((r) => r.differential !== null);
+  const differentials = rated.map((r) => r.differential!);
+  return {
+    estimate: estimateIndex(differentials),
+    used: Math.min(rated.length, 20),
+    counting: new Set(countingDifferentials(differentials).map((at) => rated[at].id)),
+  };
 }
 
 const plural = (n: number) => `${n} ${n === 1 ? "stroke" : "strokes"}`;

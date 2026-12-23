@@ -52,12 +52,14 @@ export function netTotals(card: HoleScore[], strokes: number[]) {
 
 /**
  * A finished round's score differential; null without rating, slope and 18 holes with a score and a par. A round with no
- * strokes (no index or stroke indexes at tee off) caps each hole at par + 5.
+ * index at tee off caps each hole at par + 5; one with an index but no usable stroke indexes has no differential, since
+ * the rules allow that cap only before an index exists.
  */
 export function roundDifferential(round: Snapshot, card: HoleScore[]): number | null {
   const { rating, slope } = round;
   if (rating === null || slope === null) return null;
   const { strokes } = roundStrokes(round);
+  if (round.handicap_index !== null && !strokes) return null;
   return differential(card.map((h, i) => ({ par: h.par, score: h.score, strokes: strokes?.[i] ?? null })), rating, slope);
 }
 

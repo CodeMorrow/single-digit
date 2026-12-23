@@ -9,6 +9,8 @@ const LIMITS = {
   driveYd: (n: number) => Number.isInteger(n) && n >= 50 && n <= 450,
 };
 
+export const fitsSetting = (key: keyof Settings, value: number) => LIMITS[key](value);
+
 /** null clears the setting. */
 export async function setSetting(db: Db, key: keyof Settings, value: number | null): Promise<void> {
   if (value === null) {

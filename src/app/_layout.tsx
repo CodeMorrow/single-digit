@@ -48,6 +48,7 @@ export default function RootLayout() {
         }}
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="settings" options={{ title: "Settings", headerBackButtonDisplayMode: "minimal" }} />
         <Stack.Screen name="search" options={{ title: "Find a course", headerBackButtonDisplayMode: "minimal" }} />
         <Stack.Screen name="course/[id]" options={{ title: "", headerBackButtonDisplayMode: "minimal" }} />
         {/* Round mode is full screen; ✕ leaves it (design rules), so no swipe back into the course page */}

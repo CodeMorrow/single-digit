@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import MapView, { Circle, type MapPressEvent, Marker } from "react-native-maps";
 import { useSQLiteContext } from "expo-sqlite";
 import { router, useLocalSearchParams } from "expo-router";
@@ -11,14 +11,15 @@ import { setPin } from "@/data/rounds";
 import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointAtYd, pointInPolygon, teeEnd } from "@/geo/geo";
 import { useFix } from "@/round/useFix";
 import { useHole } from "@/round/useHole";
+import { useMark } from "@/round/useMark";
 import { hazardLabel, hazardText, hazardsInPlay, isTap, pointYards, roundYards } from "@/round/yards";
 import { Chevron } from "@/Icons";
+import { MarkStrip } from "@/MarkStrip";
+import { saveFailedAlert } from "@/saveFailedAlert";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const RINGS_YD = [100, 50];
-const saveFailedAlert = (e: Error) =>
-  Alert.alert("That couldn't be saved", `Try again. If it keeps failing, close the app and open it again.\n\n${e.message}`);
 const latLng = (p: LonLat) => ({ latitude: p[1], longitude: p[0] });
 
 // Hole map: satellite, turned tee to green; you, the pin and rings around it.
@@ -38,6 +39,8 @@ export default function HoleMap() {
   const [tapped, setTapped] = useState<{ hole: number; at: LonLat } | null>(null);
   // Move green armed for this hole: the next tap saves the green again
   const [moving, setMoving] = useState<number | null>(null);
+  // the strip shows here only after marking from this map, so it doesn't cover the hole while you're just looking
+  const [markedHole, setMarkedHole] = useState<number | null>(null);
 
   const { hole, holeNo, tap, green: found, pin } = useHole(round, course);
   const greens = course?.features.greens ?? [];
@@ -70,6 +73,9 @@ export default function HoleMap() {
     course && found
       ? roundYards({ fix: gps.fix, now: gps.now, precise: gps.precise, outline: course.outline, green: found, pin })
       : null;
+  const marking = useMark({ round, course, hole, holeNo, green: found, pin, gps, yards });
+  const playing = round?.status === "playing" && !!hole;
+  const showStrip = playing && markedHole === holeNo && marking.marks.length > 0;
   const pinAt = tapGreen ?? (!green ? undefined : Array.isArray(pin) ? pin : pinPoint(you, green, pin));
   const toward = you ?? (hole?.line.length ? teeEnd(hole, greens) : undefined);
   const toPin = yards?.kind === "yards" ? yards.toPin : undefined;
@@ -199,7 +205,7 @@ export default function HoleMap() {
               .filter(Boolean)
               .join(" · ") || "Waiting for GPS"}
           </Text>
-        ) : (
+        ) : showStrip ? null : (
           <Text style={styles.hint}>
             {green ? "Tap the green to set the pin. Tap anywhere else to measure." : "Tap anywhere to measure. Move green taps it again."}
           </Text>
@@ -216,14 +222,33 @@ export default function HoleMap() {
             {hazardText(h)}
           </Text>
         ))}
-        {round?.status === "playing" && hole ? (
-          <Pressable
-            style={styles.primary}
-            onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryText}>Hole done</Text>
-          </Pressable>
+        {playing ? (
+          <>
+            {showStrip ? <MarkStrip marking={marking} /> : null}
+            {marking.error ? <Text style={styles.note}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
+            {marking.blocked ? <Text style={styles.body}>{marking.blocked}</Text> : null}
+            <View style={styles.row}>
+              <Pressable
+                style={[styles.primary, styles.grow, marking.blocked && styles.disabled]}
+                onPress={() => {
+                  setMarkedHole(holeNo);
+                  marking.mark();
+                }}
+                disabled={!!marking.blocked}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !!marking.blocked }}
+              >
+                <Text style={styles.primaryText}>Mark ball</Text>
+              </Pressable>
+              <Pressable
+                style={styles.secondary}
+                onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
+                accessibilityRole="button"
+              >
+                <Text style={styles.link}>Hole done</Text>
+              </Pressable>
+            </View>
+          </>
         ) : null}
         <Text style={styles.attribution}>© OpenStreetMap contributors · Apple Maps</Text>
       </SafeAreaView>
@@ -263,6 +288,10 @@ const styles = StyleSheet.create({
   note: { ...font.regular, fontSize: size.body, color: color.ink },
   primary: { minHeight: 56, borderRadius: radius.card, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
   primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },
+  row: { flexDirection: "row", gap: 8 },
+  grow: { flex: 1 },
+  disabled: { opacity: 0.45 },
+  secondary: { flex: 1, minHeight: 56, borderRadius: radius.card, borderWidth: 1, borderColor: color.green, alignItems: "center", justifyContent: "center" },
   hit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: color.onMap, backgroundColor: color.flag },
   measured: { ...font.display, fontSize: size.heading, color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },

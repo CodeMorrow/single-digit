@@ -423,3 +423,9 @@ export function heightAt(grid: HeightGrid, p: LonLat): number | null {
   }
   return best;
 }
+
+/** Where a ball at `p` lies, from the map; anything not mapped is rough. */
+export function lieAt(p: LonLat, course: { greens: Feature[]; bunkers: Feature[]; fairways: Feature[] }) {
+  const on = (fs: Feature[]) => fs.some((f) => pointInPolygon(p, f.poly));
+  return on(course.greens) ? 'green' : on(course.bunkers) ? 'bunker' : on(course.fairways) ? 'fairway' : 'rough';
+}

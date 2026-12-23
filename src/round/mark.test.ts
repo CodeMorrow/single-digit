@@ -1,0 +1,53 @@
+import { type HoleShot, markBlocked, markStrip, oneAtATime, TAP_GUARD_MS } from './mark';
+import type { Fix } from './yards';
+
+const fix = (accuracyM: number | null = 5, time = 1000): Fix => ({ at: [-96, 41], accuracyM, time });
+const gps = { allowed: true, fix: fix(), now: 1000, precise: true };
+
+test('Mark ball is off without a good fresh fix on the course', () => {
+  expect(markBlocked(gps, null)).toBeNull();
+  expect(markBlocked(gps, { kind: 'notMapped' })).toBeNull();
+  expect(markBlocked({ ...gps, allowed: false }, null)).toContain('location');
+  expect(markBlocked({ ...gps, fix: null }, null)).toContain('location');
+  expect(markBlocked({ ...gps, fix: { ...fix(), at: [NaN, 41] } }, null)).toContain('location');
+  expect(markBlocked(gps, { kind: 'away', miles: 3 })).toContain('course');
+  expect(markBlocked({ ...gps, fix: fix(13) }, null)).toContain('weak');
+  expect(markBlocked({ ...gps, fix: fix(null) }, null)).toContain('weak');
+  expect(markBlocked({ ...gps, precise: false }, null)).toContain('weak');
+  expect(markBlocked({ ...gps, now: 11_001 }, null)).toContain('fresh');
+});
+
+const mark = (id: string, clubName: string | null, yd: number | null, swing: HoleShot['swing'] = 'full'): HoleShot => ({
+  id, clubName, yd, swing, roundId: 'r', holeIndex: 1, clubId: null, lat: 0, lon: 0, lie: 'rough', markedAt: id,
+});
+
+test('the strip shows the shot just measured; Undo and the lie go to the newest mark', () => {
+  expect(markStrip([])).toBeNull();
+  expect(markStrip([mark('a', 'Driver', null)])).toMatchObject({ text: 'Tee shot marked: Driver', shot: { id: 'a' }, latest: { id: 'a' } });
+  expect(markStrip([mark('a', null, null)])!.text).toBe('Tee shot marked');
+  expect(markStrip([mark('a', 'Driver', 247), mark('b', '8-iron', null)])).toMatchObject({
+    text: 'Tee shot: Driver · 247 yd', shot: { id: 'a' }, latest: { id: 'b' },
+  });
+  const three = [mark('a', 'Driver', 247), mark('b', null, 90), mark('c', '56°', null)];
+  expect(markStrip(three)!.text).toBe('Shot 2: 90 yd');
+  three[1] = mark('b', '56°', 40, 'knee');
+  expect(markStrip(three)!.text).toBe('Shot 2: 56°, knee swing · 40 yd');
+});
+
+test('a double tap writes once, also after a failed write', async () => {
+  jest.useFakeTimers();
+  let done!: () => void;
+  const write = jest.fn(() => new Promise<void>((r) => (done = r)));
+  const first = oneAtATime(write);
+  await oneAtATime(write); // while the first is still writing
+  done();
+  await first;
+  await oneAtATime(write); // just after
+  expect(write).toHaveBeenCalledTimes(1);
+  jest.advanceTimersByTime(TAP_GUARD_MS);
+  await expect(oneAtATime(() => Promise.reject(new Error('no')))).rejects.toThrow('no');
+  jest.advanceTimersByTime(TAP_GUARD_MS);
+  await oneAtATime(async () => write.mockClear());
+  expect(write).not.toHaveBeenCalled();
+  jest.useRealTimers();
+});

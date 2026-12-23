@@ -16,7 +16,6 @@ import {
   pointInPolygon,
   type Polygon,
 } from '../geo/geo';
-import { type Club, type Shot, suggestClub } from '../golf/clubs';
 import { playsLikeText, playsLikeYd } from '../golf/playsLike';
 
 /** A measured point on the map: yards from you and to the pin, each when known. */
@@ -78,6 +77,18 @@ export function holeGreen(greenId: string | undefined, greens: Feature[], tap?: 
   return greens.find((g) => pointInPolygon(tap, g.poly))?.poly ?? tap;
 }
 
+/** How far a fix can be trusted: `weak` = rough or unknown accuracy, `stale` = old. */
+export function fixQuality(fix: Fix, now: number, precise: boolean) {
+  const known = fix.accuracyM !== null && Number.isFinite(fix.accuracyM) && fix.accuracyM >= 0;
+  const age = now - fix.time;
+  return {
+    known,
+    weak: !precise || !known || fix.accuracyM! > WEAK_ACCURACY_M,
+    // a fix stamped a little in the future is clock skew, not old; a missing time is stale
+    stale: !Number.isFinite(age) || age > STALE_MS,
+  };
+}
+
 export function roundYards(args: {
   fix: Fix | null;
   now: number;
@@ -114,9 +125,7 @@ export function roundYards(args: {
             ? back!
             : center;
 
-  const known = fix.accuracyM !== null && Number.isFinite(fix.accuracyM) && fix.accuracyM >= 0;
-  const age = now - fix.time;
-  const weak = !precise || !known || fix.accuracyM! > WEAK_ACCURACY_M;
+  const { known, weak, stale } = fixQuality(fix, now, precise);
   return {
     kind: 'yards',
     front,
@@ -126,8 +135,7 @@ export function roundYards(args: {
     onGreen,
     source: tap ? 'tap' : 'polygon',
     ...(weak ? { weak: { plusMinusYd: known ? yd(fix.accuracyM!) : undefined } } : {}),
-    // a fix stamped a little in the future is clock skew, not old; a missing time is stale
-    stale: !Number.isFinite(age) || age > STALE_MS,
+    stale,
   };
 }
 
@@ -151,11 +159,9 @@ export function playsLikeShown(y: RoundYards, h: { youFt: number | null; pinFt: 
   return { yd: playsLikeYd(y.toPin, rise), text: playsLikeText(rise) };
 }
 
-/** The club for the yards the screen shows: plays-like, else plain yards to the pin. None on the green. */
-export function clubShown(y: RoundYards, playsLike: { yd: number } | undefined, clubs: Club[], shots: Shot[]) {
-  if (y.kind !== 'yards' || y.onGreen) return null;
-  return suggestClub(clubs, shots, playsLike?.yd ?? y.toPin);
-}
+/** The yards to pick a club for: plays-like, else plain yards to the pin. None on the green. */
+export const clubTarget = (y: RoundYards | null, playsLike?: { yd: number }) =>
+  y?.kind === 'yards' && !y.onGreen ? (playsLike?.yd ?? y.toPin) : undefined;
 
 /**
  * Bunkers and water along your line to today's pin, nearest reach first (see hazardsAlong).

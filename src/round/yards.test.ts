@@ -1,7 +1,8 @@
+import { suggestClub } from '../golf/clubs';
 import { centroid, distanceM, greenFCB, heightGridPoints, pinPoint, teeEnd, type Feature, type HeightGrid, type LonLat, type Polygon } from '../geo/geo';
 import type { Club } from '../golf/clubs';
 import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
-import { autoHoleTo, canAutoChange, clubShown, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix, type RoundYards } from './yards';
+import { autoHoleTo, canAutoChange, clubTarget, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix, type RoundYards } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -255,6 +256,12 @@ describe('canAutoChange', () => {
     expect(canAutoChange(1_120_000, 1_000_000)).toBe(true);
   });
 });
+
+// the club the screen picks for these yards
+const clubShown = (y: RoundYards, playsLike: { yd: number } | undefined, clubs: Club[], shots: Parameters<typeof suggestClub>[1]) => {
+  const target = clubTarget(y, playsLike);
+  return target === undefined ? null : suggestClub(clubs, shots, target);
+};
 
 describe('heights and plays-like', () => {
   // a 10 m grid from (-50, -250), rising 0.3 m per row (3 % uphill to the north): row r is 300 + 0.3·r m

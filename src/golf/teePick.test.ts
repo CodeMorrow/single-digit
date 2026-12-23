@@ -1,4 +1,4 @@
-import { mergedPars, strokesToday } from './teePick';
+import { mergedPars, pickTee, strokesToday } from './teePick';
 
 const par72 = Array<number | null>(18).fill(4);
 const tee = { rating: 71.4, slope: 128, pars: par72 };
@@ -24,4 +24,15 @@ test('strokes today says what is missing', () => {
   expect(strokesToday({ ...tee, slope: null }, [], 8.4)).toBe('Add rating and slope');
   expect(strokesToday({ ...tee, pars: [null, ...par72.slice(1)] }, [], 8.4)).toBe('Add par for every hole');
   expect(strokesToday(tee, [], null)).toBe('Add your index on Play');
+});
+
+test('the tee to play: the choice, else the suggested one, else the first', () => {
+  const tees = [{ id: 'blue', yards: 6560 }, { id: 'white', yards: 6120 }];
+  const ids = (r: ReturnType<typeof pickTee>) => [r.suggested?.id, r.tee?.id];
+  expect(ids(pickTee(tees, 220))).toEqual(['white', 'white']);
+  expect(ids(pickTee(tees, 220, 'blue'))).toEqual(['white', 'blue']);
+  expect(ids(pickTee(tees, 220, 'gone'))).toEqual(['white', 'white']);
+  expect(ids(pickTee(tees, null))).toEqual([undefined, 'blue']);
+  expect(ids(pickTee(tees.slice(1), 250))).toEqual([undefined, 'white']); // one tee: no tag
+  expect(ids(pickTee([], 220))).toEqual([undefined, undefined]);
 });

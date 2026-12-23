@@ -10,8 +10,7 @@ import { failText } from "@/failText";
 import { useCourse, usePlayingRound, useSettings, useTeeSets } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
 import type { TeeSet } from "@/data/teeSets";
-import { strokesToday } from "@/golf/teePick";
-import { suggestedTee } from "@/golf/whs";
+import { pickTee, strokesToday } from "@/golf/teePick";
 import { color, font, radius, size, teeColours } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -86,9 +85,7 @@ export default function Course() {
   const have = withLines - holesWithoutHeights(holes, course.heights).length;
   const getRest = () => fetchHeights(db, course.id, course.features).catch(() => {}); // a stop shows as heightsNote
 
-  // one tee is nothing to choose between, so only two or more get a suggestion
-  const suggested = settings?.driveYd && tees && tees.length > 1 ? suggestedTee(tees, settings.driveYd) : null;
-  const tee = tees?.find((t) => t.id === picked) ?? suggested ?? tees?.[0];
+  const { suggested, tee } = pickTee(tees ?? [], settings?.driveYd ?? null, picked);
   const mapPars = holes.map((h) => h.par ?? null);
   // the mock has one link for both, so with a tee picked it asks which
   const addOrFix = () =>
@@ -143,7 +140,7 @@ export default function Course() {
           <Text style={[styles.link, styles.grow]}>{tees?.length ? "Add or fix a tee set" : "Add a tee set"}</Text>
           <Chevron color={color.green} />
         </Pressable>
-        {tee ? (
+        {tee && !playingHere ? (
           <>
             <Text style={styles.heading} accessibilityRole="header">Before you play</Text>
             <View style={styles.card}>
@@ -182,7 +179,7 @@ export default function Course() {
         <Pressable
           style={[styles.primary, busy && styles.busy]}
           onPress={playing ? () => openRound(playing.id) : start}
-          disabled={busy || playing === undefined || (!tees && !teesError)}
+          disabled={busy || playing === undefined || (!tees && !teesError) || (!settings && !settingsError)}
           accessibilityRole="button"
         >
           <Text style={styles.primaryText}>{playing ? `Resume on hole ${playing.current_hole}` : holes.length ? `Tee off on ${holes[0].index}` : "Tee off"}</Text>

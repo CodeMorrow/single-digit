@@ -1,5 +1,5 @@
 import { distanceYd } from "../geo/geo";
-import { type Club, clubNumber, type Mark, partialYd, type Shot, shotDistances, startingBag, suggestClub } from "./clubs";
+import { type Club, clubNumber, clubEntry, clubForm, formCarry, type Mark, partialYd, steppedCarry, type Shot, shotDistances, startingBag, suggestClub } from "./clubs";
 
 const club = (over: Partial<Club> = {}): Club => ({
   id: "7i",
@@ -122,4 +122,23 @@ test("suggests by the measured number", () => {
 test("a typed partial swing is empty, a whole number of yards up to 450, or refused", () => {
   expect(["", " ", "1", "55", "450"].map(partialYd)).toEqual([null, null, 1, 55, 450]);
   expect(["0", "451", "5.5", "-5", "x"].map(partialYd)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+});
+
+test("the club form starts at the type's yards, a putter at 1, and steps within 5 to 450", () => {
+  const form = clubForm();
+  expect(formCarry(form)).toBe(150);
+  expect(formCarry({ ...form, type: "wedge" })).toBe(90);
+  expect(formCarry({ ...form, type: "putter", carry: 200 })).toBe(1);
+  expect(formCarry(clubForm(club({ type: "putter", carryYd: 1 })))).toBe(1);
+  expect([steppedCarry(448, 5), steppedCarry(7, -5), steppedCarry(150, 5)]).toEqual([450, 5, 155]);
+});
+
+test("the club form saves partials for a wedge only, and says what is wrong", () => {
+  const form = { ...clubForm(), name: "56", chest: "55", waist: "", knee: "x" };
+  expect(clubEntry({ ...form, type: "wedge", knee: "25" })).toEqual({
+    entry: { type: "wedge", name: "56", carryYd: 90, chestYd: 55, waistYd: null, kneeYd: 25 },
+  });
+  expect(clubEntry(form)).toMatchObject({ entry: { chestYd: null, waistYd: null, kneeYd: null } });
+  expect(clubEntry({ ...form, type: "wedge" })).toEqual({ problem: "A partial swing is 1 to 450 yards, or empty." });
+  expect(clubEntry({ ...form, name: " " })).toEqual({ problem: "Type the name on the club." });
 });

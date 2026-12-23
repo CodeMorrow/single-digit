@@ -5,14 +5,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { removeClub, saveClub } from "@/data/clubs";
 import { useClubs } from "@/data/hooks";
-import { type Club, type ClubType, partialYd } from "@/golf/clubs";
+import { type Club, clubEntry, clubForm, type ClubType, formCarry, steppedCarry } from "@/golf/clubs";
 import { Stepper } from "@/Stepper";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const TYPES: [ClubType, string][] = [["wood", "Wood"], ["hybrid", "Hybrid"], ["iron", "Iron"], ["wedge", "Wedge"], ["putter", "Putter"]];
-// where the yards start before they're touched. shortcut: a putter has no distance but the table needs one, so it's 1
-const DEFAULT_YD: Record<ClubType, number> = { wood: 215, hybrid: 195, iron: 150, wedge: 90, putter: 1 };
 const PARTIALS = ["chest", "waist", "knee"] as const;
 
 // Add a club, or edit the one named by `id`.
@@ -39,14 +37,7 @@ export default function ClubScreen() {
 
 function Form({ club, count }: { club?: Club; count: number }) {
   const db = useSQLiteContext();
-  const [initial] = useState(() => ({
-    type: club?.type ?? ("iron" as ClubType),
-    name: club?.name ?? "",
-    carry: club && club.type !== "putter" ? club.carryYd : null,
-    chest: String(club?.chestYd ?? ""),
-    waist: String(club?.waistYd ?? ""),
-    knee: String(club?.kneeYd ?? ""),
-  }));
+  const [initial] = useState(() => clubForm(club));
   const [form, setForm] = useState(initial);
   const [problem, setProblem] = useState<string>();
   const [state, setState] = useState<"editing" | "saving" | "leaving">("editing");
@@ -75,8 +66,8 @@ function Form({ club, count }: { club?: Club; count: number }) {
     setProblem(undefined);
   };
   const wedge = form.type === "wedge";
-  const carry = form.type === "putter" ? DEFAULT_YD.putter : (form.carry ?? DEFAULT_YD[form.type]);
-  const stepped = (by: number) => Math.min(450, Math.max(5, carry + by));
+  const carry = formCarry(form);
+  const stepped = (by: number) => steppedCarry(carry, by);
 
   const write = async (action: () => Promise<unknown>, failed: string) => {
     setState("saving");
@@ -90,17 +81,16 @@ function Form({ club, count }: { club?: Club; count: number }) {
   };
 
   const save = () => {
-    const [chestYd, waistYd, kneeYd] = PARTIALS.map((p) => (wedge ? partialYd(form[p]) : null));
-    if (!form.name.trim()) return setProblem("Type the name on the club.");
-    if (chestYd === undefined || waistYd === undefined || kneeYd === undefined) return setProblem("A partial swing is 1 to 450 yards, or empty.");
-    write(() => saveClub(db, { type: form.type, name: form.name, carryYd: carry, chestYd, waistYd, kneeYd }, club?.id), "That couldn't be saved.");
+    const result = clubEntry(form);
+    if ("problem" in result) return setProblem(result.problem);
+    write(() => saveClub(db, result.entry, club?.id), "That couldn't be saved.");
   };
 
   const remove = (gone: Club) =>
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: `Remove the ${gone.name}?`,
-        message: "It leaves your bag and the club suggestions. Rounds hit with it stay in your history. Add it back any time.",
+        message: "It leaves your bag and the club suggestions. Rounds hit with it stay in your history. You can add it again; it starts fresh.",
         options: ["Remove club", "Keep it"],
         cancelButtonIndex: 1,
       },

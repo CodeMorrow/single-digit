@@ -47,6 +47,36 @@ const STARTING: [ClubType, string, number][] = [
   ["wedge", "56°", 85],
 ];
 
+/** The Add / edit a club screen's fields. `carry` is null until the yards are set; partials are as typed. */
+export type ClubForm = { type: ClubType; name: string; carry: number | null; chest: string; waist: string; knee: string };
+
+// where the yards start before they're touched. shortcut: a putter has no distance but the table needs one, so it's 1
+const DEFAULT_YD: Record<ClubType, number> = { wood: 215, hybrid: 195, iron: 150, wedge: 90, putter: 1 };
+
+export const formCarry = ({ type, carry }: ClubForm) => (type === "putter" ? DEFAULT_YD.putter : (carry ?? DEFAULT_YD[type]));
+
+export const steppedCarry = (yd: number, by: number) => Math.min(450, Math.max(5, yd + by));
+
+export function clubForm(club?: Club): ClubForm {
+  return {
+    type: club?.type ?? "iron",
+    name: club?.name ?? "",
+    carry: club && club.type !== "putter" ? club.carryYd : null,
+    chest: String(club?.chestYd ?? ""),
+    waist: String(club?.waistYd ?? ""),
+    knee: String(club?.kneeYd ?? ""),
+  };
+}
+
+/** What the form would save, or what's wrong with it. Only a wedge keeps partial swings. */
+export function clubEntry(form: ClubForm) {
+  const { type, name } = form;
+  if (!name.trim()) return { problem: "Type the name on the club." };
+  const [chestYd, waistYd, kneeYd] = [form.chest, form.waist, form.knee].map((t) => (type === "wedge" ? partialYd(t) : null));
+  if (chestYd === undefined || waistYd === undefined || kneeYd === undefined) return { problem: "A partial swing is 1 to 450 yards, or empty." };
+  return { entry: { type, name, carryYd: formCarry(form), chestYd, waistYd, kneeYd } };
+}
+
 /** What a typed partial-swing distance would save: null = none; undefined = not a distance. */
 export function partialYd(text: string): number | null | undefined {
   const t = text.trim();

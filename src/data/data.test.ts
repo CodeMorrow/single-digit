@@ -995,11 +995,11 @@ test("the starting bag fills an empty bag once", async () => {
 });
 
 async function marked() {
-  const { db, courseId } = await setup();
+  const { db, raw, courseId } = await setup();
   const roundId = await teeOff(db, courseId);
   const clubId = await saveClub(db, iron);
   const mark = { roundId, holeIndex: 1, clubId, swing: "full" as const, lat: 41.3, lon: -96.13, lie: "fairway" as const };
-  return { db, courseId, roundId, clubId, mark };
+  return { db, raw, courseId, roundId, clubId, mark };
 }
 
 test("marks read back with distances, can be changed and undone, and keep a removed club's name", async () => {
@@ -1040,6 +1040,17 @@ test.each<[string, Partial<MarkEntry>]>([
   const { db, mark } = await marked();
   await expect(markBall(db, { ...mark, ...bad })).rejects.toThrow();
   expect(await shots(db)).toEqual([]);
+});
+
+test("deleting a round removes its shot rows, undone marks too, and no other round's", async () => {
+  const { db, raw, courseId, roundId, mark } = await marked();
+  await markBall(db, mark);
+  await undoMark(db, await markBall(db, mark));
+  await endRound(db, roundId);
+  const next = await teeOff(db, courseId);
+  await markBall(db, { ...mark, roundId: next });
+  await deleteRound(db, roundId);
+  expect(raw.prepare("SELECT round_id FROM shot").all()).toEqual([{ round_id: next }]);
 });
 
 test("a finished round takes no marks, and deleting a round deletes only its shots", async () => {

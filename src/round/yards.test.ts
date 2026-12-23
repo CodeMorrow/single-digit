@@ -1,6 +1,7 @@
 import { centroid, distanceM, greenFCB, heightGridPoints, pinPoint, teeEnd, type Feature, type HeightGrid, type LonLat, type Polygon } from '../geo/geo';
+import type { Club } from '../golf/clubs';
 import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
-import { autoHoleTo, canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix } from './yards';
+import { autoHoleTo, canAutoChange, clubShown, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix, type RoundYards } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -305,6 +306,26 @@ describe('heights and plays-like', () => {
     expect(playsLikeShown(shown, { youFt: 1000, pinFt: null })).toBeUndefined();
     expect(playsLikeShown(roundYards({ ...base, fix: fix(2, 5) }), { youFt: 1000, pinFt: 1012 })).toBeUndefined();
     expect(playsLikeShown({ kind: 'notMapped' }, { youFt: 1000, pinFt: 1012 })).toBeUndefined();
+  });
+
+  test('the club is for the yards shown: plays-like, else plain yards to the pin; none on the green or without yards', () => {
+    const toPin = (shown as { toPin: number }).toPin;
+    const club = (name: string, carryYd: number): Club => ({ id: name, type: 'iron', name, carryYd, carrySetAt: '', chestYd: null, waistYd: null, kneeYd: null });
+    const bag = [club('plain', toPin), club('uphill', toPin + 10)];
+    expect(clubShown(shown, undefined, bag, [])?.club.name).toBe('plain');
+    expect(clubShown(shown, { yd: toPin + 10 }, bag, [])?.club.name).toBe('uphill');
+    expect(clubShown(roundYards({ ...base, fix: fix(2, 5) }), undefined, bag, [])).toBeNull();
+
+    const back = roundYards({ ...base, pin: 'back', fix: fix(0, -100) }) as Extract<RoundYards, { kind: 'yards' }>;
+    expect(clubShown(back, undefined, [club('center', back.center), club('back', back.toPin)], [])?.club.name).toBe('back');
+    // five marked shots move 'long' from its typed number to the yards shown
+    const long = club('long', toPin + 40);
+    const mark = { roundId: 'r', holeIndex: 1, clubId: 'long', swing: 'full' as const, lat: 0, lon: 0, lie: 'fairway' as const, markedAt: '1' };
+    const five = Array.from({ length: 5 }, (_, i) => ({ ...mark, id: `${i}`, yd: toPin + 20 }));
+    const two = [club('other', toPin + 30), long];
+    expect(clubShown(shown, undefined, two, [])?.club.name).toBe('other');
+    expect(clubShown(shown, undefined, two, five)?.club.name).toBe('long');
+    expect(clubShown({ kind: 'notMapped' }, undefined, bag, [])).toBeNull();
   });
 
   test('a weak or stale fix still gets the card (the screen mutes it)', () => {

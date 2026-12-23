@@ -8,6 +8,8 @@ import { parseCourse, parseSearch } from "../sources/osm";
 import { greenTaps, setGreenTap } from "./greenTaps";
 import { courseHeights, fetchHeights, fetchingHeights, heightsFailure, holesWithoutHeights, saveHeights } from "./elevation";
 import { fixLog } from "../round/fixLog";
+import { roundHoles, saveScore } from "./scores";
+import { totals } from "../golf/score";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -527,4 +529,123 @@ test("a second heights fetch while one runs does nothing, and a removed course g
   expect(calls).toBe(1);
   expect(await courseHeights(db, id)).toEqual(new Map());
   expect(fetchingHeights(id)).toBe(false);
+});
+
+const BLANK = { score: null, putts: null, penalties: null, fairway: null };
+
+test("a version 3 database gains hole_score and keeps its round", async () => {
+  const { db } = memoryDb();
+  await migrate(db, migrations.slice(0, 3));
+  const courseId = await courseRefFor(db, miracleHill);
+  const round = await teeOff(db, courseId, [4]);
+  await migrate(db);
+  await saveScore(db, round, 1, { score: 5 });
+  expect(await roundHoles(db, round)).toEqual([{ par: 4, ...BLANK, score: 5 }]);
+});
+
+test("a round reads one entry per course hole, so gaps don't shift out and in", async () => {
+  const { db, courseId } = await setup();
+  const pars = Array.from({ length: 18 }, (_, i) => (i === 1 ? null : 4));
+  const id = await teeOff(db, courseId, pars);
+  await saveScore(db, id, 10, { score: 6, putts: 3, penalties: 1, fairway: "left" });
+  await saveScore(db, id, 2, { score: 3 });
+  const holes = await roundHoles(db, id);
+  expect(holes).toHaveLength(18);
+  expect(holes[0]).toEqual({ par: 4, ...BLANK });
+  expect(holes[1]).toEqual({ par: null, ...BLANK, score: 3 });
+  expect(holes[9]).toEqual({ par: 4, score: 6, putts: 3, penalties: 1, fairway: "left" });
+  const t = totals(holes);
+  expect([t.out.score, t.in.score]).toEqual([3, 6]);
+});
+
+test("a re-save replaces the hole's score in place, also on a finished round", async () => {
+  const { db, raw, courseId } = await setup();
+  const id = await teeOff(db, courseId, [4, 4]);
+  await saveScore(db, id, 1, { score: 7, putts: 2, penalties: 1, fairway: "right" });
+  await saveScore(db, id, 2, { score: 4 });
+  await endRound(db, id);
+  const other = await teeOff(db, courseId, [4, 4]);
+  await saveScore(db, other, 1, { score: 9 });
+  const before = raw.prepare("SELECT id FROM hole_score WHERE round_id = ? AND hole_index = 1").get(id);
+  const seen: string[] = [];
+  const off = onChange((t) => seen.push(t));
+  await saveScore(db, id, 1, { score: 5 });
+  off();
+  expect(seen).toEqual(["hole_score"]);
+  // left-out optional fields are cleared
+  expect(await roundHoles(db, id)).toEqual([{ par: 4, ...BLANK, score: 5 }, { par: 4, ...BLANK, score: 4 }]);
+  expect((await roundHoles(db, other))[0].score).toBe(9);
+  expect(raw.prepare("SELECT id FROM hole_score WHERE round_id = ? AND hole_index = 1").get(id)).toEqual(before);
+  expect(raw.prepare("SELECT count(*) AS n FROM hole_score").get()).toEqual({ n: 3 });
+});
+
+test("a score that makes no sense writes nothing", async () => {
+  const { db, courseId } = await setup();
+  const id = await teeOff(db, courseId, [4]);
+  const seen: string[] = [];
+  const off = onChange((t) => seen.push(t));
+  for (const hole of [0, 1.5]) await expect(saveScore(db, id, hole, { score: 4 })).rejects.toThrow("Not a hole number");
+  for (const score of [0, 4.5, NaN]) await expect(saveScore(db, id, 1, { score })).rejects.toThrow("Not a score");
+  for (const putts of [-1, 1.5, 5]) await expect(saveScore(db, id, 1, { score: 4, putts })).rejects.toThrow("putts");
+  for (const penalties of [-1, 0.5]) await expect(saveScore(db, id, 1, { score: 4, penalties })).rejects.toThrow("penalties");
+  await expect(saveScore(db, id, 1, { score: 4, fairway: "short" as "hit" })).rejects.toThrow(/CHECK/);
+  await expect(saveScore(db, "no-round", 1, { score: 4 })).rejects.toThrow("round is gone");
+  off();
+  expect(seen).toEqual([]);
+  expect(await roundHoles(db, id)).toEqual([{ par: 4, ...BLANK }]);
+  // the limits themselves are fine
+  await saveScore(db, id, 1, { score: 1, putts: 1, penalties: 0 });
+  await saveScore(db, id, 1, { score: 2, putts: 0 });
+});
+
+test("a saved hole past the par snapshot still reads", async () => {
+  const { db, courseId } = await setup();
+  const id = await teeOff(db, courseId);
+  expect(await roundHoles(db, id)).toEqual([]);
+  await saveScore(db, id, 2, { score: 4 });
+  expect(await roundHoles(db, id)).toEqual([{ par: null, ...BLANK }, { par: null, ...BLANK, score: 4 }]);
+  expect(await roundHoles(db, "no-round")).toEqual([]);
+});
+
+test("deleting a round soft-deletes its scores, in one transaction, and only its own", async () => {
+  const { db, raw, courseId } = await setup();
+  const first = await teeOff(db, courseId, [4]);
+  await saveScore(db, first, 1, { score: 4 });
+  await endRound(db, first);
+  const second = await teeOff(db, courseId, [4]);
+  await saveScore(db, second, 1, { score: 5 });
+  const live = () => raw.prepare("SELECT round_id FROM hole_score WHERE deleted_at IS NULL ORDER BY score").all();
+
+  // if the scores can't be deleted, the round stays too
+  raw.exec("CREATE TRIGGER no_delete BEFORE UPDATE ON hole_score BEGIN SELECT RAISE(ABORT, 'no'); END");
+  await expect(deleteRound(db, second)).rejects.toThrow("no");
+  expect(await getRound(db, second)).not.toBeNull();
+  raw.exec("DROP TRIGGER no_delete");
+
+  const seen: [string, boolean][] = [];
+  const off = onChange((t) => seen.push([t, inTransaction]));
+  await deleteRound(db, second);
+  off();
+  expect(seen).toEqual([["round", false], ["hole_score", false]]);
+  expect(live()).toEqual([{ round_id: first }]);
+  expect(raw.prepare("SELECT count(*) AS n FROM hole_score").get()).toEqual({ n: 2 });
+  expect(await roundHoles(db, second)).toEqual([]);
+  await expect(saveScore(db, second, 1, { score: 4 })).rejects.toThrow("round is gone");
+});
+
+test("a soft-deleted score stays out of the card, keeps its deletion time, and the hole can be scored again", async () => {
+  const { db, raw, courseId } = await setup();
+  const id = await teeOff(db, courseId, [4]);
+  await saveScore(db, id, 1, { score: 6 });
+  raw.exec("UPDATE hole_score SET deleted_at = 'then'");
+  expect(await roundHoles(db, id)).toEqual([{ par: 4, ...BLANK }]);
+  await saveScore(db, id, 1, { score: 5 });
+  expect((await roundHoles(db, id))[0].score).toBe(5);
+  raw.exec("UPDATE hole_score SET created_at = 'made', updated_at = 'made' WHERE deleted_at IS NULL");
+  await saveScore(db, id, 1, { score: 4 });
+  const row = raw.prepare("SELECT created_at, updated_at FROM hole_score WHERE deleted_at IS NULL").get() as Record<string, string>;
+  expect(row.created_at).toBe("made");
+  expect(Date.parse(row.updated_at)).toBeGreaterThan(Date.now() - 60_000);
+  await deleteRound(db, id);
+  expect(raw.prepare("SELECT count(*) AS n FROM hole_score WHERE deleted_at = 'then'").get()).toEqual({ n: 1 });
 });

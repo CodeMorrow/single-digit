@@ -44,6 +44,14 @@ export const dark: typeof light = {
   mapLabel: "#15171A",
 };
 
+// Tee colors as offered on the tee set screen; a tee's name is its color.
+export const teeColours: [string, string][] = [
+  ["Blue", "#2B5DB8"],
+  ["White", "#FFFFFF"],
+  ["Gold", "#D4A72C"],
+  ["Red", "#C23B22"],
+];
+
 // shortcut: light only (design rules); follow the phone's setting when dark is added.
 export const color = light;
 

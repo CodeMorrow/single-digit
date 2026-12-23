@@ -7,9 +7,12 @@ import { Chevron } from "@/Icons";
 import { removeCourse } from "@/data/courses";
 import { fetchHeights, heightsFailure, holesWithoutHeights } from "@/data/elevation";
 import { failText } from "@/failText";
-import { useCourse, usePlayingRound, useTeeSets } from "@/data/hooks";
+import { useCourse, usePlayingRound, useSettings, useTeeSets } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
-import { color, font, radius, size } from "@/theme";
+import type { TeeSet } from "@/data/teeSets";
+import { strokesToday } from "@/golf/teePick";
+import { suggestedTee } from "@/golf/whs";
+import { color, font, radius, size, teeColours } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -21,6 +24,8 @@ export default function Course() {
   const { data: course, error } = useCourse(id);
   const { data: playing, error: playingError } = usePlayingRound();
   const { data: tees, error: teesError } = useTeeSets(id);
+  const { data: settings, error: settingsError } = useSettings();
+  const [picked, setPicked] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
   useAnnounce(failed);
@@ -29,6 +34,7 @@ export default function Course() {
   useAnnounce(heightsNote);
   useAnnounce(playingError ? "Open rounds couldn't be read. Close the app and open it again." : undefined);
   useAnnounce(teesError ? "Tee sets couldn't be read. Close the app and open it again." : undefined);
+  useAnnounce(settingsError ? "Settings couldn't be read. Close the app and open it again." : undefined);
   const editTee = (tee?: string) => router.push({ pathname: "/course/[id]/tee-set", params: { id, tee } });
   const remove = () =>
     ActionSheetIOS.showActionSheetWithOptions(
@@ -80,18 +86,25 @@ export default function Course() {
   const have = withLines - holesWithoutHeights(holes, course.heights).length;
   const getRest = () => fetchHeights(db, course.id, course.features).catch(() => {}); // a stop shows as heightsNote
 
+  // one tee is nothing to choose between, so only two or more get a suggestion
+  const suggested = settings?.driveYd && tees && tees.length > 1 ? suggestedTee(tees, settings.driveYd) : null;
+  const tee = tees?.find((t) => t.id === picked) ?? suggested ?? tees?.[0];
+  const mapPars = holes.map((h) => h.par ?? null);
+  // the mock has one link for both, so with a tee picked it asks which
+  const addOrFix = () =>
+    tee
+      ? ActionSheetIOS.showActionSheetWithOptions(
+          { options: [`Fix ${tee.name} tees`, "Add a tee set", "Cancel"], cancelButtonIndex: 2 },
+          (i) => (i === 0 ? editTee(tee.id) : i === 1 ? editTee() : undefined),
+        )
+      : editTee();
+
   const openRound = (roundId: string) => router.push({ pathname: "/round/[id]", params: { id: roundId } });
   const start = async () => {
     setBusy(true);
     setFailed(undefined);
     try {
-      openRound(
-        await teeOff(
-          db,
-          course.id,
-          holes.map((h) => h.par ?? null),
-        ),
-      );
+      openRound(await teeOff(db, course.id, mapPars, tee?.id));
     } catch (e) {
       // most likely a round opened elsewhere a moment ago: the button turns into Resume when the hook re-reads
       setFailed(`The round couldn't start: ${(e as Error).message}`);
@@ -119,19 +132,32 @@ export default function Course() {
             </>
           ) : null}
         </View>
-        <View style={styles.card}>
-          {teesError ? <Text style={styles.muted}>Tee sets couldn&apos;t be read. Close the app and open it again.</Text> : null}
+        <Text style={styles.heading} accessibilityRole="header">Tees</Text>
+        {teesError ? <Text style={styles.muted}>Tee sets couldn&apos;t be read. Close the app and open it again.</Text> : null}
+        <View style={styles.tees} accessibilityRole="radiogroup" accessibilityLabel="Tee set">
           {tees?.map((t) => (
-            <Pressable key={t.id} onPress={() => editTee(t.id)} style={styles.row} accessibilityRole="button" accessibilityLabel={`Fix ${t.name} tees, ${t.yards} yards`}>
-              <Text style={[styles.body, styles.grow]}>{t.name} tees</Text>
-              <Text style={styles.muted}>{t.yards} yd</Text>
-              <Chevron color={color.muted} />
-            </Pressable>
+            <TeeRow key={t.id} tee={t} on={t.id === tee?.id} suggested={t.id === suggested?.id} onPress={() => setPicked(t.id)} />
           ))}
-          <Pressable onPress={() => editTee()} style={styles.textButton} accessibilityRole="button">
-            <Text style={styles.link}>Add a tee set</Text>
-          </Pressable>
         </View>
+        <Pressable onPress={addOrFix} style={styles.dashed} accessibilityRole="button">
+          <Text style={[styles.link, styles.grow]}>{tees?.length ? "Add or fix a tee set" : "Add a tee set"}</Text>
+          <Chevron color={color.green} />
+        </Pressable>
+        {tee ? (
+          <>
+            <Text style={styles.heading} accessibilityRole="header">Before you play</Text>
+            <View style={styles.card}>
+              {settingsError ? (
+                <Text style={styles.muted}>Settings couldn&apos;t be read. Close the app and open it again.</Text>
+              ) : settings ? (
+                <View style={styles.line} accessible>
+                  <Text style={styles.muted}>Your strokes today</Text>
+                  <Text style={styles.strong}>{strokesToday(tee, mapPars, settings.handicapIndex)}</Text>
+                </View>
+              ) : null}
+            </View>
+          </>
+        ) : null}
         {playingHere ? (
           <Text style={styles.muted}>Remove from phone is off while a round on this course is open.</Text>
         ) : (
@@ -156,7 +182,7 @@ export default function Course() {
         <Pressable
           style={[styles.primary, busy && styles.busy]}
           onPress={playing ? () => openRound(playing.id) : start}
-          disabled={busy || playing === undefined}
+          disabled={busy || playing === undefined || (!tees && !teesError)}
           accessibilityRole="button"
         >
           <Text style={styles.primaryText}>{playing ? `Resume on hole ${playing.current_hole}` : holes.length ? `Tee off on ${holes[0].index}` : "Tee off"}</Text>
@@ -164,6 +190,30 @@ export default function Course() {
         <Text style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
       </SafeAreaView>
     </View>
+  );
+}
+
+function TeeRow({ tee, on, suggested, onPress }: { tee: TeeSet; on: boolean; suggested: boolean; onPress: () => void }) {
+  const card = tee.rating !== null && tee.slope !== null ? `${tee.rating} / ${tee.slope}` : "Add rating and slope";
+  const detail = suggested ? `${card} · fits your drives` : card;
+  const yards = tee.yards.toLocaleString("en-US");
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.tee, on && styles.teeOn]}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${tee.name} tees, ${yards} yards, ${detail}${suggested ? ", suggested" : ""}`}
+    >
+      <View style={[styles.swatch, { backgroundColor: teeColours.find(([name]) => name === tee.colour)?.[1] }]} />
+      <View style={styles.grow}>
+        <Text style={styles.strong}>
+          {tee.name} {suggested ? <Text style={styles.tag}>Suggested</Text> : null}
+        </Text>
+        <Text style={styles.detail}>{detail}</Text>
+      </View>
+      <Text style={styles.yards}>{yards}</Text>
+    </Pressable>
   );
 }
 
@@ -189,7 +239,16 @@ const styles = StyleSheet.create({
   textButton: { minHeight: 44, justifyContent: "center" },
   link: { ...font.semibold, fontSize: size.body, color: color.green },
   pad: { padding: 20, gap: 14 },
-  row: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+  heading: { ...font.bold, fontSize: size.body, color: color.ink },
+  tees: { gap: 8 },
+  tee: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: radius.card, borderWidth: 2, borderColor: color.line, backgroundColor: color.card },
+  teeOn: { borderColor: color.green },
+  swatch: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: color.muted },
+  strong: { ...font.semibold, fontSize: size.body, color: color.ink },
+  tag: { ...font.semibold, fontSize: size.label, color: color.green },
+  yards: { ...font.display, fontSize: size.heading, color: color.ink },
+  dashed: { minHeight: 44, flexDirection: "row", alignItems: "center", paddingHorizontal: 14, borderRadius: radius.small, borderWidth: 1, borderStyle: "dashed", borderColor: color.green },
+  line: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8 },
   grow: { flex: 1 },
   title: { ...font.display, fontSize: size.title, color: color.ink },
   card: { backgroundColor: color.card, borderColor: color.line, borderWidth: 1, borderRadius: radius.card, padding: 14, gap: 6 },

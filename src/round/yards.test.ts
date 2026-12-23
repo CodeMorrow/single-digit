@@ -1,6 +1,7 @@
 import { centroid, distanceM, greenFCB, heightGridPoints, pinPoint, teeEnd, type Feature, type HeightGrid, type LonLat, type Polygon } from '../geo/geo';
+import type { Club } from '../golf/clubs';
 import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
-import { autoHoleTo, canAutoChange, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix } from './yards';
+import { autoHoleTo, canAutoChange, clubShown, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -305,6 +306,16 @@ describe('heights and plays-like', () => {
     expect(playsLikeShown(shown, { youFt: 1000, pinFt: null })).toBeUndefined();
     expect(playsLikeShown(roundYards({ ...base, fix: fix(2, 5) }), { youFt: 1000, pinFt: 1012 })).toBeUndefined();
     expect(playsLikeShown({ kind: 'notMapped' }, { youFt: 1000, pinFt: 1012 })).toBeUndefined();
+  });
+
+  test('the club is for the yards shown: plays-like, else plain yards to the pin; none on the green or without yards', () => {
+    const toPin = (shown as { toPin: number }).toPin;
+    const club = (name: string, carryYd: number): Club => ({ id: name, type: 'iron', name, carryYd, carrySetAt: '', chestYd: null, waistYd: null, kneeYd: null });
+    const bag = [club('plain', toPin), club('uphill', toPin + 10)];
+    expect(clubShown(shown, undefined, bag, [])?.club.name).toBe('plain');
+    expect(clubShown(shown, { yd: toPin + 10 }, bag, [])?.club.name).toBe('uphill');
+    expect(clubShown(roundYards({ ...base, fix: fix(2, 5) }), undefined, bag, [])).toBeNull();
+    expect(clubShown({ kind: 'notMapped' }, undefined, bag, [])).toBeNull();
   });
 
   test('a weak or stale fix still gets the card (the screen mutes it)', () => {

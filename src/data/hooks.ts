@@ -9,6 +9,7 @@ import { withPlaceholderHoles } from "../sources/osm";
 import { getRound, playingRound } from "./rounds";
 import { pastRounds, roundHoles } from "./scores";
 import { getSettings } from "./settings";
+import { shots } from "./shots";
 import { teeSets } from "./teeSets";
 
 // Query on mount, and again when the data layer says one of these tables changed.
@@ -99,3 +100,7 @@ export function useRoundHoles(id: string) {
 const CLUB_TABLES = ["club"] as const;
 
 export const useClubs = () => useLive(clubs, CLUB_TABLES);
+
+const SHOT_TABLES = ["shot", "club"] as const;
+
+export const useShots = () => useLive(shots, SHOT_TABLES);

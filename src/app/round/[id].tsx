@@ -3,14 +3,14 @@ import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, Share, StyleShee
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
-import { useCourse, useRound } from "@/data/hooks";
+import { useClubs, useCourse, useRound, useShots } from "@/data/hooks";
 import { deleteRound, endRound, setPin } from "@/data/rounds";
 import { holeStrokesText, roundStrokes } from "@/golf/roundStrokes";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
 import { useHole } from "@/round/useHole";
 import { useRoundLog } from "@/round/useRoundLog";
-import { type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
+import { clubShown, type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
 import { Chevron, Close } from "@/Icons";
 import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
@@ -32,6 +32,9 @@ export default function Round() {
   const { data: round, error: roundError } = useRound(id);
   const { data: course, error: courseError } = useCourse(round?.course_ref_id ?? "");
   const gps = useFix();
+  const { data: clubs, error: clubsError } = useClubs();
+  const { data: shots, error: shotsError } = useShots();
+  useAnnounce(clubsError || shotsError ? "Your clubs couldn't be read. Yards still work." : undefined);
   const [logError, setLogError] = useState<string>();
   useAnnounce(logError ? "The GPS track couldn't be written. Yards still work." : undefined);
   const log = useMemo(() => fixLog(id), [id]);
@@ -186,15 +189,36 @@ export default function Round() {
               : "Precise Location is off, so yards are rough. Turn it on in Settings › Single Digit › Location."
             : null;
   const stale = yards?.kind === "yards" && yards.stale;
-  const playsLikeCard = playsLike ? (
+  // waits for the shots too, so a typed number never flashes up before the measured one
+  const club = yards && clubs && shots ? clubShown(yards, playsLike, clubs, shots) : null;
+  const swing = club && club.swing !== "full" ? `${club.swing} swing` : undefined;
+  const cardLabel = [
+    playsLike && `Plays like ${playsLike.yd} yards, ${playsLike.text}`,
+    club && `club ${club.club.name}${swing ? `, ${swing}` : ""}`,
+    stale && "waiting for a fresh fix",
+  ];
+  const playsLikeCard = playsLike || club ? (
     <View
       style={[styles.playsLike, (stale || (yards?.kind === "yards" && yards.weak)) && styles.stale]}
       accessible
-      accessibilityLabel={`Plays like ${playsLike.yd} yards, ${playsLike.text}${stale ? ", waiting for a fresh fix" : ""}`}
+      accessibilityLabel={cardLabel.filter(Boolean).join(", ")}
     >
-      <Text style={[styles.colLabel, styles.onGreenFill]}>PLAYS LIKE</Text>
-      <Text style={styles.playsLikeNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{playsLike.yd}</Text>
-      <Text style={styles.playsLikeText}>{playsLike.text}</Text>
+      {playsLike ? (
+        <View style={styles.cardColumn}>
+          <Text style={[styles.colLabel, styles.onGreenFill]}>PLAYS LIKE</Text>
+          <Text style={styles.playsLikeNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{playsLike.yd}</Text>
+          <Text style={styles.playsLikeText}>{playsLike.text}</Text>
+        </View>
+      ) : null}
+      {club ? (
+        <View style={styles.cardColumn}>
+          <Text style={[styles.colLabel, styles.onGreenFill]}>CLUB</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.playsLikeNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>
+            {club.club.name}
+          </Text>
+          {swing ? <Text style={styles.playsLikeText}>{swing}</Text> : null}
+        </View>
+      ) : null}
     </View>
   ) : null;
 
@@ -333,6 +357,7 @@ export default function Round() {
       </ScrollView>
 
       <View style={styles.footer}>
+        {clubsError || shotsError ? <Text style={styles.sub}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
         {logError ? (
           <>
             <Text style={styles.sub}>The GPS track couldn&apos;t be written. Yards still work.</Text>
@@ -482,7 +507,8 @@ const styles = StyleSheet.create({
   bigNumber: { ...font.display, fontSize: size.center, color: color.ink, fontVariant: ["tabular-nums"] },
   onGreenFill: { color: color.onGreen },
   // the one solid green card (design: plays-like 44 / 700)
-  playsLike: { alignItems: "center", padding: 12, borderRadius: radius.hero, backgroundColor: color.green },
+  playsLike: { flexDirection: "row", justifyContent: "space-around", gap: 12, padding: 12, borderRadius: radius.hero, backgroundColor: color.green },
+  cardColumn: { flexShrink: 1, alignItems: "center" },
   playsLikeNumber: { ...font.display, fontSize: size.playsLike, color: color.onGreen, fontVariant: ["tabular-nums"] },
   playsLikeText: { ...font.semibold, fontSize: size.body, color: color.onGreen },
   hazard: { ...font.semibold, fontSize: size.button, color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },

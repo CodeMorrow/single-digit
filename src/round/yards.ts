@@ -16,6 +16,7 @@ import {
   pointInPolygon,
   type Polygon,
 } from '../geo/geo';
+import { type Club, type Shot, suggestClub } from '../golf/clubs';
 import { playsLikeText, playsLikeYd } from '../golf/playsLike';
 
 /** A measured point on the map: yards from you and to the pin, each when known. */
@@ -148,6 +149,12 @@ export function playsLikeShown(y: RoundYards, h: { youFt: number | null; pinFt: 
   if (y.kind !== 'yards' || y.onGreen || h.youFt === null || h.pinFt === null) return undefined;
   const rise = h.pinFt - h.youFt;
   return { yd: playsLikeYd(y.toPin, rise), text: playsLikeText(rise) };
+}
+
+/** The club for the yards the screen shows: plays-like, else plain yards to the pin. None on the green. */
+export function clubShown(y: RoundYards, playsLike: { yd: number } | undefined, clubs: Club[], shots: Shot[]) {
+  if (y.kind !== 'yards' || y.onGreen) return null;
+  return suggestClub(clubs, shots, playsLike?.yd ?? y.toPin);
 }
 
 /**

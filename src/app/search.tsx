@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { router } from "expo-router";
+import { router, useNavigation } from "expo-router";
 import * as Location from "expo-location";
 import { useSQLiteContext } from "expo-sqlite";
 import { courseKey, saveCourse } from "@/data/courses";
@@ -32,6 +32,7 @@ const miles = (a: LonLat, b: LonLat) => `${(distanceM(a, b) / 1609.344).toFixed(
 
 export default function Search() {
   const db = useSQLiteContext();
+  const navigation = useNavigation();
   const { data: saved } = useSavedCourses();
   const savedId = new Map((saved ?? []).map((c) => [`${c.osm_type}/${c.osm_id}`, c.id]));
   const [text, setText] = useState("");
@@ -134,8 +135,9 @@ export default function Search() {
         const id = await saveCourse(db, hit, geo);
         // the map works offline now; heights follow hole by hole, and a stop shows with its reason on the Course screen
         fetchHeights(db, id, geo).catch(() => {});
-        router.push({ pathname: "/course/[id]", params: { id } });
-        setSaving(({ [key]: _, ...rest }) => rest); // the Course screen covers the row; it shows Saved by then
+        // a save can take a minute; if Search was left meanwhile, don't open over wherever the user is now (a round, say)
+        if (navigation.isFocused()) router.push({ pathname: "/course/[id]", params: { id } });
+        setSaving(({ [key]: _, ...rest }) => rest); // the row shows Saved
       } catch {
         fail("Couldn't save to the phone. Check there's free storage, then try again.");
       }

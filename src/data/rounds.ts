@@ -100,14 +100,14 @@ export function getRound(db: Db, id: string): Promise<PlayingRound | null> {
   );
 }
 
-// Its scores and marked shots are soft-deleted with it, in one transaction. Also deletes the round's fix log: it's a GPS track of the walk and sits in backed-up Documents (owner, 2026-12-17).
+// In one transaction: its scores are soft-deleted with it, and its marked shots are removed for good (they are positions). Also deletes the round's fix log: it's a GPS track of the walk and sits in backed-up Documents (owner, 2026-12-17).
 // The row goes first; if the file can't be deleted this throws, so the caller can say the log is still there.
 export async function deleteRound(db: Db, id: string): Promise<void> {
   const t = now();
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync("UPDATE round SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL", t, t, id);
     await txn.runAsync("UPDATE hole_score SET deleted_at = ?, updated_at = ? WHERE round_id = ? AND deleted_at IS NULL", t, t, id);
-    await txn.runAsync("UPDATE shot SET deleted_at = ?, updated_at = ? WHERE round_id = ? AND deleted_at IS NULL", t, t, id);
+    await txn.runAsync("DELETE FROM shot WHERE round_id = ?", id);
   });
   emitChange("round");
   emitChange("hole_score");

@@ -84,3 +84,8 @@ test('suggested tee is closest to drive × 28', () => {
   expect(suggestedTee([{ yards: 6660 }, { yards: 6500 }], 235)).toEqual({ yards: 6660 }); // tie
   expect(suggestedTee([], 235)).toBeNull();
 });
+
+test("the estimate stops at 54.0", () => {
+  expect(estimateIndex([88, 88, 88])).toBe(54);
+  expect(estimateIndex([55.9, 90, 90])).toBe(53.9);
+});

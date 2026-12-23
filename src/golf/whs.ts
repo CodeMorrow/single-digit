@@ -40,14 +40,14 @@ const TABLE = [
   [7, 2, 0], [6, 2, -1], [5, 1, 0], [4, 1, -1], [3, 1, -2],
 ];
 
-/** The unofficial index from differentials, newest first (only the latest 20 count); null under 3. */
+/** The unofficial index from differentials, newest first (only the latest 20 count); null under 3, at most 54.0 (5.3). */
 export function estimateIndex(differentials: number[]): number | null {
   const latest = differentials.slice(0, 20);
   const row = TABLE.find(([from]) => latest.length >= from);
   if (!row) return null;
   const [, count, adjust] = row;
   const lowest = [...latest].sort((a, b) => a - b).slice(0, count);
-  return round(lowest.reduce((a, b) => a + b, 0) / count + adjust, 1);
+  return Math.min(54, round(lowest.reduce((a, b) => a + b, 0) / count + adjust, 1));
 }
 
 /** The tee whose total yards is closest to drive × 28; the first wins a tie. */

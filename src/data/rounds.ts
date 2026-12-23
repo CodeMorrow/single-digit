@@ -1,6 +1,8 @@
 import type { Pin } from "../round/yards";
 import { fixLogFile, stopFixLog } from "../round/fixLog";
 import { type Db, emitChange, newId, now } from "./db";
+import { getSettings } from "./settings";
+import { teeSets } from "./teeSets";
 
 export type Round = {
   id: string;
@@ -14,6 +16,8 @@ export type Round = {
   rating: number | null;
   slope: number | null;
   pars: string | null;
+  stroke_indexes: string | null;
+  handicap_index: number | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -22,16 +26,28 @@ export type Round = {
 export type PlayingRound = Round & { course_name: string };
 
 // Throws if a round is already playing (partial unique index round_one_playing).
-// pars = par per hole in play order, copied now so later edits don't change this round (null = unknown).
-export async function teeOff(db: Db, courseRefId: string, pars: (number | null)[] = []): Promise<string> {
+// Everything about the tee and the index is copied now, so later edits don't change this round (null = unknown).
+// pars = par per hole in play order from the map; the tee set's typed par wins where it has one.
+export async function teeOff(db: Db, courseRefId: string, pars: (number | null)[] = [], teeSetId?: string): Promise<string> {
+  const tee = teeSetId === undefined ? null : (await teeSets(db, courseRefId)).find((t) => t.id === teeSetId);
+  if (tee === undefined) throw new Error("That tee set is gone, so the round wasn't started");
+  // the app's own estimate, for a golfer with no index, joins here once rounds have differentials
+  const { handicapIndex } = await getSettings(db);
+  const holes = Math.max(pars.length, tee?.pars.length ?? 0);
   const id = newId();
   const t = now();
   await db.runAsync(
-    "INSERT INTO round (id, course_ref_id, status, started_at, pars, created_at, updated_at) VALUES (?, ?, 'playing', ?, ?, ?, ?)",
+    `INSERT INTO round (id, course_ref_id, status, started_at, tee_set_name, rating, slope, pars, stroke_indexes,
+       handicap_index, created_at, updated_at) VALUES (?, ?, 'playing', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     courseRefId,
     t,
-    JSON.stringify(pars),
+    tee?.name ?? null,
+    tee?.rating ?? null,
+    tee?.slope ?? null,
+    JSON.stringify(Array.from({ length: holes }, (_, i) => tee?.pars[i] ?? pars[i] ?? null)),
+    tee ? JSON.stringify(tee.strokeIndexes) : null,
+    handicapIndex,
     t,
     t,
   );

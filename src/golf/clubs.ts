@@ -74,6 +74,8 @@ function quantile(sorted: number[], q: number): number {
 /**
  * The club's number: the typed one until there are 5 shots that count, then their median. `mostLand` is the middle
  * half. Sand, recovery, duffs under half the typed number and shots from before it was typed don't count.
+ * shortcut: a mark has no swing length, so partials over half the typed number pull a wedge down; store the swing on
+ * the mark when a wedge's number reads short.
  */
 export function clubNumber(club: Club, shots: Shot[]) {
   const counted = shots

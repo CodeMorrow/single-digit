@@ -105,6 +105,8 @@ test("suggests the nearest number, longer on a tie, with partial swings only ins
   expect(suggestClub([{ ...wedge, carryYd: 120, chestYd: 100 }], [], 100)?.swing).toBe("full");
   // a partial never typed is no option, however short the shot
   expect(suggestClub([{ ...wedge, chestYd: null, waistYd: null, kneeYd: null }], [], 10)?.swing).toBe("full");
+  expect(suggestClub([{ ...wedge, carryYd: 120, chestYd: 100 }], [], 99)?.swing).toBe("chest");
+  expect(suggestClub([wedge, gap], [], 95)?.club.id).toBe("52");
   expect(suggestClub([putter], [], 40)).toBeNull();
   expect(suggestClub([], [], 150)).toBeNull();
 });

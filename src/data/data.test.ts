@@ -661,7 +661,7 @@ test("a round keeps its course name and card after the course is removed from th
   await endRound(db, id);
   const name = (await getRound(db, id))?.course_name;
   await removeCourse(db, courseId);
-  expect(name).toBeTruthy();
+  expect(name).toBe(miracleHill.name);
   expect((await getRound(db, id))?.course_name).toBe(name);
   expect(await roundHoles(db, id)).toEqual([{ par: 4, ...BLANK, score: 5 }]);
 });

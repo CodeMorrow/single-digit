@@ -211,7 +211,7 @@ export default function Round() {
         </View>
       ) : null}
       {club ? (
-        <View style={styles.cardColumn}>
+        <View style={[styles.cardColumn, styles.shrink]}>
           <Text style={[styles.colLabel, styles.onGreenFill]}>CLUB</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit style={styles.playsLikeNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>
             {club.club.name}
@@ -508,7 +508,7 @@ const styles = StyleSheet.create({
   onGreenFill: { color: color.onGreen },
   // the one solid green card (design: plays-like 44 / 700)
   playsLike: { flexDirection: "row", justifyContent: "space-around", gap: 12, padding: 12, borderRadius: radius.hero, backgroundColor: color.green },
-  cardColumn: { flexShrink: 1, alignItems: "center" },
+  cardColumn: { alignItems: "center" },
   playsLikeNumber: { ...font.display, fontSize: size.playsLike, color: color.onGreen, fontVariant: ["tabular-nums"] },
   playsLikeText: { ...font.semibold, fontSize: size.body, color: color.onGreen },
   hazard: { ...font.semibold, fontSize: size.button, color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },

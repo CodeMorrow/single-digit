@@ -1,7 +1,7 @@
 import { centroid, distanceM, greenFCB, heightGridPoints, pinPoint, teeEnd, type Feature, type HeightGrid, type LonLat, type Polygon } from '../geo/geo';
 import type { Club } from '../golf/clubs';
 import { parseCourse, parseSearch, withPlaceholderHoles, type OverpassJson } from '../sources/osm';
-import { autoHoleTo, canAutoChange, clubShown, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix } from './yards';
+import { autoHoleTo, canAutoChange, clubShown, hazardLabel, hazardText, hazardsInPlay, heightsFt, holeGreen, playsLikeShown, pointYards, roundYards, type Fix, type RoundYards } from './yards';
 
 // Made-up course near Omaha, in metres east/north of an origin.
 const O: LonLat = [-96.0, 41.25];
@@ -315,6 +315,16 @@ describe('heights and plays-like', () => {
     expect(clubShown(shown, undefined, bag, [])?.club.name).toBe('plain');
     expect(clubShown(shown, { yd: toPin + 10 }, bag, [])?.club.name).toBe('uphill');
     expect(clubShown(roundYards({ ...base, fix: fix(2, 5) }), undefined, bag, [])).toBeNull();
+
+    const back = roundYards({ ...base, pin: 'back', fix: fix(0, -100) }) as Extract<RoundYards, { kind: 'yards' }>;
+    expect(clubShown(back, undefined, [club('center', back.center), club('back', back.toPin)], [])?.club.name).toBe('back');
+    // five marked shots move 'long' from its typed number to the yards shown
+    const long = club('long', toPin + 40);
+    const mark = { roundId: 'r', holeIndex: 1, clubId: 'long', swing: 'full' as const, lat: 0, lon: 0, lie: 'fairway' as const, markedAt: '1' };
+    const five = Array.from({ length: 5 }, (_, i) => ({ ...mark, id: `${i}`, yd: toPin + 20 }));
+    const two = [club('other', toPin + 30), long];
+    expect(clubShown(shown, undefined, two, [])?.club.name).toBe('other');
+    expect(clubShown(shown, undefined, two, five)?.club.name).toBe('long');
     expect(clubShown({ kind: 'notMapped' }, undefined, bag, [])).toBeNull();
   });
 

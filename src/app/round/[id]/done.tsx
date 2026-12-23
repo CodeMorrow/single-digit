@@ -6,6 +6,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { useCourse, useRound, useRoundHoles } from "@/data/hooks";
 import { endRound, setHole } from "@/data/rounds";
 import { type RoundHole, saveScore } from "@/data/scores";
+import { roundStrokes } from "@/golf/roundStrokes";
 import { type Fairway, scoreName } from "@/golf/score";
 import { fixLog } from "@/round/fixLog";
 import { afterSave, openingHole } from "@/round/holeDone";
@@ -62,6 +63,7 @@ export default function HoleDone() {
       roundId={id}
       hole={picked}
       par={pars[picked - 1] ?? null}
+      strokes={roundStrokes(round).strokes?.[picked - 1]}
       saved={card[picked - 1]}
       current={current}
       next={fix ? undefined : afterSave(numbers, picked, current)}
@@ -76,6 +78,7 @@ function Form({
   roundId,
   hole,
   par,
+  strokes,
   saved,
   current,
   next,
@@ -86,6 +89,8 @@ function Form({
   roundId: string;
   hole: number;
   par: number | null;
+  /** Strokes received here; undefined when the round has none. */
+  strokes: number | undefined;
   saved: RoundHole | undefined;
   current: number;
   next: number | undefined;
@@ -103,7 +108,8 @@ function Form({
   const [busy, setBusy] = useState(false);
   const name = scoreName(score, par);
   const tooMany = (putts ?? 0) + (penalties ?? 0) > score ? "Putts and penalties add up to more than the score." : null;
-  useAnnounce(`Hole ${hole}, ${score}${name ? `, ${name}` : ""}`);
+  const net = strokes === undefined ? null : `net ${score - strokes}`;
+  useAnnounce(`Hole ${hole}, ${[score, name, net].filter(Boolean).join(", ")}`);
   useAnnounce(tooMany);
   const extras = par === 3 ? "Add putts and penalties (optional)" : "Add putts, penalties, fairway (optional)";
 
@@ -176,9 +182,9 @@ function Form({
 
         <View style={styles.scoreCard}>
           <Step label="One less" sign="−" disabled={score <= 1} onPress={() => setScore(score - 1)} />
-          <View style={styles.scoreBlock} accessible accessibilityLabel={`Score ${score}${name ? `, ${name}` : ""}`}>
+          <View style={styles.scoreBlock} accessible accessibilityLabel={[`Score ${score}`, name, net].filter(Boolean).join(", ")}>
             <Text style={styles.score} maxFontSizeMultiplier={1.2}>{score}</Text>
-            {name ? <Text style={styles.sub}>{name}</Text> : null}
+            {name || net ? <Text style={styles.sub}>{[name, net].filter(Boolean).join(" · ")}</Text> : null}
           </View>
           <Step label="One more" sign="+" disabled={score >= 99} onPress={() => setScore(score + 1)} />
         </View>

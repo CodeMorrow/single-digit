@@ -47,6 +47,13 @@ const STARTING: [ClubType, string, number][] = [
   ["wedge", "56°", 85],
 ];
 
+/** What a typed partial-swing distance would save: null = none; undefined = not a distance. */
+export function partialYd(text: string): number | null | undefined {
+  const t = text.trim();
+  if (!t) return null;
+  return /^\d+$/.test(t) && +t >= 1 && +t <= 450 ? +t : undefined;
+}
+
 export const startingBag = (driveYd: number) =>
   STARTING.map(([type, name, yd]) => ({ type, name, carryYd: Math.round((driveYd * yd) / 235) }));
 

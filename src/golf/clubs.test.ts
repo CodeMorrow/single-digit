@@ -1,5 +1,5 @@
 import { distanceYd } from "../geo/geo";
-import { type Club, clubNumber, type Mark, type Shot, shotDistances, startingBag, suggestClub } from "./clubs";
+import { type Club, clubNumber, type Mark, partialYd, type Shot, shotDistances, startingBag, suggestClub } from "./clubs";
 
 const club = (over: Partial<Club> = {}): Club => ({
   id: "7i",
@@ -117,4 +117,9 @@ test("suggests the nearest number, longer on a tie, with partial swings only ins
 test("suggests by the measured number", () => {
   expect(pick(130)).toBe("52° full 105");
   expect(pick(130, shots(Array(5).fill(135)))).toBe("7-iron full 135");
+});
+
+test("a typed partial swing is empty, a whole number of yards up to 450, or refused", () => {
+  expect(["", " ", "1", "55", "450"].map(partialYd)).toEqual([null, null, 1, 55, 450]);
+  expect(["0", "451", "5.5", "-5", "x"].map(partialYd)).toEqual([undefined, undefined, undefined, undefined, undefined]);
 });

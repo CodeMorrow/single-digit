@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Alert, AppState, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
+import { Bag } from "@/Bag";
 import { usePastRounds, useSettings } from "@/data/hooks";
 import { atDriveEnd, indexSaver, setSetting, type Settings, steppedDrive, typedIndex } from "@/data/settings";
 import { indexText } from "@/golf/indexText";
 import { handicapSummary } from "@/golf/roundStrokes";
+import { Stepper } from "@/Stepper";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -84,7 +86,7 @@ function Form({ saved }: { saved: Settings }) {
             accessibilityLabel="Your GHIN index"
           />
           {problem ? <Text style={styles.warn}>{problem}</Text> : null}
-          <Text style={styles.note}>Used for strokes and net scores. A plus handicap is typed with its sign, like +2.1. Leave empty if you have none.</Text>
+          <Text style={styles.note}>Used for strokes and net scores. A plus handicap is typed with its sign, like +2.1. Leave empty if you have none. Rounds already played keep the index they started with.</Text>
           {estimate === null ? null : (
             <Text style={styles.note}>
               App estimate from {used} rounds: {indexText(estimate)}, unofficial. Used for strokes while the field is empty.
@@ -94,34 +96,13 @@ function Form({ saved }: { saved: Settings }) {
 
         <View style={styles.card}>
           <Text style={styles.heading}>How far your drives go</Text>
-          <View style={styles.stepper}>
-            <Step label="Shorter by 5 yards" sign="−" disabled={atDriveEnd(drive, -5)} onPress={() => changeDrive(-5)} />
-            <Text style={styles.drive} maxFontSizeMultiplier={1.4} accessibilityLabel={drive === null ? "Not set" : `${drive} yards`}>
-              {drive ?? "–"} <Text style={styles.unit}>yd</Text>
-            </Text>
-            <Step label="Longer by 5 yards" sign="+" disabled={atDriveEnd(drive, 5)} onPress={() => changeDrive(5)} />
-          </View>
-          <Text style={styles.note}>Carry plus roll. Picks the suggested tee.</Text>
+          <Stepper value={drive} atEnd={(by) => atDriveEnd(drive, by)} onStep={changeDrive} />
+          <Text style={styles.note}>Carry plus roll. Picks the suggested tee and your starting clubs.</Text>
         </View>
 
-        <Text style={styles.note}>Saved as you change them. Rounds already played keep the index they started with.</Text>
+        <Bag driveYd={drive} />
       </ScrollView>
     </SafeAreaView>
-  );
-}
-
-function Step({ label, sign, disabled, onPress }: { label: string; sign: string; disabled: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.step, disabled && styles.disabled]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-    >
-      <Text style={styles.stepSign} allowFontScaling={false}>{sign}</Text>
-    </Pressable>
   );
 }
 
@@ -133,10 +114,4 @@ const styles = StyleSheet.create({
   input: { ...font.display, fontSize: size.heading, color: color.ink, alignSelf: "flex-start", minWidth: 112, minHeight: 48, paddingHorizontal: 12, borderRadius: radius.small, borderWidth: 1, borderColor: color.green },
   note: { ...font.regular, fontSize: size.label, color: color.muted },
   warn: { ...font.semibold, fontSize: size.label, color: color.watch },
-  stepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  step: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: color.green, alignItems: "center", justifyContent: "center" },
-  stepSign: { ...font.regular, fontSize: size.title, color: color.green },
-  disabled: { opacity: 0.45 },
-  drive: { ...font.display, fontSize: size.yardage, color: color.ink, fontVariant: ["tabular-nums"], flexShrink: 1 },
-  unit: { ...font.regular, fontSize: size.body, color: color.muted },
 });

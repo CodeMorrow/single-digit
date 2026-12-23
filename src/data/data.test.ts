@@ -10,6 +10,8 @@ import { courseHeights, fetchHeights, fetchingHeights, heightsFailure, holesWith
 import { fixLog } from "../round/fixLog";
 import { pastRounds, roundHoles, saveScore } from "./scores";
 import { totals } from "../golf/score";
+import { saveTeeSet, type TeeSetEntry, teeSets } from "./teeSets";
+import { getSettings, setSetting } from "./settings";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -76,6 +78,13 @@ async function setup() {
   const courseId = await courseRefFor(db, miracleHill);
   return { db, raw, courseId };
 }
+
+// teeOff writes the newest columns, so a round on an old schema is inserted by hand.
+const oldRound = (db: Db, courseId: string) =>
+  db.runAsync(
+    "INSERT INTO round (id, course_ref_id, status, started_at, pars, created_at, updated_at) VALUES ('old', ?, 'done', 't', '[4]', 't', 't')",
+    courseId,
+  );
 
 test("migrates to the latest version, and a re-run is a no-op", async () => {
   const { db, raw, courseId } = await setup();
@@ -300,7 +309,8 @@ test("an older database upgrades in place and keeps its rows", async () => {
   const { db, raw } = memoryDb();
   await migrate(db, migrations.slice(0, 1));
   const courseId = await courseRefFor(db, miracleHill);
-  const round = await teeOff(db, courseId);
+  await oldRound(db, courseId);
+  const round = "old";
   await migrate(db);
   expect(version(raw)).toBe(migrations.length);
   expect((await getRound(db, round))?.course_ref_id).toBe(courseId);
@@ -537,7 +547,8 @@ test("a version 3 database gains hole_score and keeps its round", async () => {
   const { db } = memoryDb();
   await migrate(db, migrations.slice(0, 3));
   const courseId = await courseRefFor(db, miracleHill);
-  const round = await teeOff(db, courseId, [4]);
+  await oldRound(db, courseId);
+  const round = "old";
   await migrate(db);
   await saveScore(db, round, 1, { score: 5 });
   expect(await roundHoles(db, round)).toEqual([{ par: 4, ...BLANK, score: 5 }]);
@@ -687,4 +698,126 @@ test("past rounds lists finished rounds only, newest first, with the scorecard's
   const list = await pastRounds(db);
   expect(list[0].total).toEqual({ score: 0, holes: 0, toPar: null, parHoles: 0 });
   expect(list[1]).toMatchObject({ course_name: miracleHill.name, started_at: '2026-01-01T00:00:00.000Z', total: { score: 15, holes: 3, toPar: 1, parHoles: 1 } });
+});
+
+const blue: TeeSetEntry = {
+  name: " Blue ",
+  colour: "blue",
+  rating: 71.4,
+  slope: 128,
+  yards: 6412,
+  pars: [4, null, 3],
+  strokeIndexes: [7, null, 15],
+};
+
+test("tee sets: add, edit, list by length, per course", async () => {
+  const { db, courseId } = await setup();
+  const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  const events: string[] = [];
+  const off = onChange((t) => events.push(t));
+  const red = await saveTeeSet(db, courseId, { ...blue, name: "Red", rating: null, slope: null, yards: 5100 });
+  const id = await saveTeeSet(db, courseId, blue);
+  await saveTeeSet(db, other, blue);
+  expect((await teeSets(db, courseId)).map((t) => t.id)).toEqual([id, red]);
+  expect((await teeSets(db, courseId))[0]).toEqual({ ...blue, name: "Blue", id, course_ref_id: courseId });
+  const fixed = { ...blue, name: "Back", colour: null, rating: 72, slope: 130, yards: 5000, pars: [5], strokeIndexes: [1] };
+  expect(await saveTeeSet(db, courseId, fixed, id)).toBe(id);
+  expect((await teeSets(db, courseId))[1]).toEqual({ ...fixed, id, course_ref_id: courseId });
+  await expect(saveTeeSet(db, other, blue, id)).rejects.toThrow(/gone/);
+  off();
+  expect(events).toEqual(["tee_set", "tee_set", "tee_set", "tee_set"]);
+});
+
+test.each<[Partial<TeeSetEntry>, RegExp]>([
+  [{ name: "  " }, /name/],
+  [{ rating: 19.9 }, /rating/],
+  [{ rating: 90.1 }, /rating/],
+  [{ rating: NaN }, /rating/],
+  [{ slope: 54 }, /slope/],
+  [{ slope: 156 }, /slope/],
+  [{ slope: 113.5 }, /slope/],
+  [{ yards: 0 }, /yards/],
+  [{ yards: 10000 }, /yards/],
+  [{ pars: [2] }, /par/],
+  [{ pars: [7] }, /par/],
+  [{ strokeIndexes: [0] }, /stroke index/],
+  [{ strokeIndexes: [100] }, /stroke index/],
+])("a tee set with %j is refused", async (bad, message) => {
+  const { db, courseId } = await setup();
+  await expect(saveTeeSet(db, courseId, { ...blue, ...bad })).rejects.toThrow(message);
+  expect(await teeSets(db, courseId)).toEqual([]);
+});
+
+test("settings: save, replace, clear, and refuse bad values", async () => {
+  const { db } = await setup();
+  expect(await getSettings(db)).toEqual({ handicapIndex: null, driveYd: null });
+  await setSetting(db, "handicapIndex", 8.4);
+  await setSetting(db, "handicapIndex", -2.1);
+  await setSetting(db, "driveYd", 230);
+  expect(await getSettings(db)).toEqual({ handicapIndex: -2.1, driveYd: 230 });
+  for (const bad of [54.1, -10.1, 8.45, NaN]) await expect(setSetting(db, "handicapIndex", bad)).rejects.toThrow(/index/);
+  for (const bad of [49, 451, 230.5]) await expect(setSetting(db, "driveYd", bad)).rejects.toThrow(/drive/);
+  await setSetting(db, "handicapIndex", null);
+  expect(await getSettings(db)).toEqual({ handicapIndex: null, driveYd: 230 });
+});
+
+test("tee off copies the tee and the index onto the round", async () => {
+  const { db, courseId } = await setup();
+  const tee = await saveTeeSet(db, courseId, blue);
+  await setSetting(db, "handicapIndex", 8.4);
+  const id = await teeOff(db, courseId, [5, 5, 5, 4], tee);
+  await saveTeeSet(db, courseId, { ...blue, name: "Gold", rating: 60, slope: 100, pars: [3, 3, 3] }, tee);
+  await setSetting(db, "handicapIndex", 20);
+  const round = await getRound(db, id);
+  expect(round).toMatchObject({ tee_set_name: "Blue", rating: 71.4, slope: 128, handicap_index: 8.4 });
+  expect(JSON.parse(round!.pars!)).toEqual([4, 5, 3, 4]);
+  expect(JSON.parse(round!.stroke_indexes!)).toEqual([7, null, 15]);
+});
+
+test("tee off with a tee from another course is refused", async () => {
+  const { db, courseId } = await setup();
+  const tee = await saveTeeSet(db, await courseRefFor(db, { ...miracleHill, osm_id: 456 }), blue);
+  await expect(teeOff(db, courseId, [], tee)).rejects.toThrow(/gone/);
+  expect(await playingRound(db)).toBeNull();
+});
+
+test("migration 005 keeps earlier rounds, with no tee", async () => {
+  const { db } = memoryDb();
+  await migrate(db, migrations.slice(0, 4));
+  const courseId = await courseRefFor(db, miracleHill);
+  await oldRound(db, courseId);
+  await migrate(db);
+  expect(await getRound(db, "old")).toMatchObject({ pars: "[4]", stroke_indexes: null, handicap_index: null });
+});
+
+test("the limits themselves are accepted", async () => {
+  const { db, courseId } = await setup();
+  const low = { ...blue, rating: 20, slope: 55, yards: 1, pars: [3], strokeIndexes: [1] };
+  const high = { ...blue, rating: 90, slope: 155, yards: 9999, pars: [6], strokeIndexes: [99] };
+  await saveTeeSet(db, courseId, low);
+  await saveTeeSet(db, courseId, high);
+  expect(await teeSets(db, courseId)).toHaveLength(2);
+  const events: string[] = [];
+  const off = onChange((t) => events.push(t));
+  for (const n of [-10, 54]) await setSetting(db, "handicapIndex", n);
+  for (const n of [50, 450]) await setSetting(db, "driveYd", n);
+  off();
+  expect(await getSettings(db)).toEqual({ handicapIndex: 54, driveYd: 450 });
+  expect(events).toEqual(["setting", "setting", "setting", "setting"]);
+});
+
+// nothing in the app deletes a tee set yet, so the row is marked by hand
+test("a deleted tee set is not listed, edited or teed off", async () => {
+  const { db, raw, courseId } = await setup();
+  const id = await saveTeeSet(db, courseId, blue);
+  raw.exec("UPDATE tee_set SET deleted_at = 't'");
+  expect(await teeSets(db, courseId)).toEqual([]);
+  await expect(saveTeeSet(db, courseId, blue, id)).rejects.toThrow(/gone/);
+  await expect(teeOff(db, courseId, [], id)).rejects.toThrow(/gone/);
+});
+
+test("tee off keeps every par typed on the tee when the map has fewer holes", async () => {
+  const { db, courseId } = await setup();
+  const id = await teeOff(db, courseId, [], await saveTeeSet(db, courseId, blue));
+  expect(JSON.parse((await getRound(db, id))!.pars!)).toEqual([4, null, 3]);
 });

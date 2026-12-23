@@ -94,4 +94,25 @@ export const migrations: string[][] = [
     )`,
     `CREATE UNIQUE INDEX hole_score_hole ON hole_score (round_id, hole_index) WHERE deleted_at IS NULL`,
   ],
+  [
+    // The golfer's own tee sets. pars and stroke_indexes are JSON arrays in hole order, null where not typed.
+    `CREATE TABLE tee_set (
+      id TEXT PRIMARY KEY NOT NULL,
+      course_ref_id TEXT NOT NULL REFERENCES course_ref (id),
+      name TEXT NOT NULL,
+      colour TEXT,
+      rating REAL,
+      slope INTEGER,
+      yards INTEGER NOT NULL,
+      pars TEXT NOT NULL,
+      stroke_indexes TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )`,
+    `CREATE INDEX tee_set_course ON tee_set (course_ref_id)`,
+    // Tee-off snapshot, beside tee_set_name, rating, slope and pars. Rounds already saved keep NULL: no tee.
+    `ALTER TABLE round ADD COLUMN stroke_indexes TEXT`,
+    `ALTER TABLE round ADD COLUMN handicap_index REAL`,
+  ],
 ];

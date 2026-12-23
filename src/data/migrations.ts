@@ -115,4 +115,36 @@ export const migrations: string[][] = [
     `ALTER TABLE round ADD COLUMN stroke_indexes TEXT`,
     `ALTER TABLE round ADD COLUMN handicap_index REAL`,
   ],
+  [
+    // The golfer's bag. carry_set_at: only shots since then count toward the club's measured number.
+    `CREATE TABLE club (
+      id TEXT PRIMARY KEY NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('wood', 'hybrid', 'iron', 'wedge', 'putter')),
+      name TEXT NOT NULL,
+      carry_yd INTEGER NOT NULL,
+      carry_set_at TEXT NOT NULL,
+      chest_yd INTEGER,
+      waist_yd INTEGER,
+      knee_yd INTEGER,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )`,
+    // Where the ball lay before a shot. Distances are worked out on read, never stored.
+    `CREATE TABLE shot (
+      id TEXT PRIMARY KEY NOT NULL,
+      round_id TEXT NOT NULL REFERENCES round (id),
+      hole_index INTEGER NOT NULL,
+      club_id TEXT REFERENCES club (id),
+      swing TEXT NOT NULL CHECK (swing IN ('full', 'chest', 'waist', 'knee')),
+      lat REAL NOT NULL,
+      lon REAL NOT NULL,
+      lie TEXT NOT NULL CHECK (lie IN ('green', 'fairway', 'bunker', 'rough', 'recovery')),
+      marked_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    )`,
+    `CREATE INDEX shot_round ON shot (round_id)`,
+  ],
 ];

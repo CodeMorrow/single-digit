@@ -12,6 +12,8 @@ import { pastRounds, roundHoles, saveScore } from "./scores";
 import { totals } from "../golf/score";
 import { saveTeeSet, type TeeSetEntry, teeSets } from "./teeSets";
 import { atDriveEnd, getSettings, indexSaver, setSetting, steppedDrive } from "./settings";
+import { addStartingBag, type ClubEntry, clubs, removeClub, saveClub } from "./clubs";
+import { markBall, type MarkEntry, setShotClub, setShotLie, shots, undoMark } from "./shots";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -641,7 +643,7 @@ test("deleting a round soft-deletes its scores, in one transaction, and only its
   const off = onChange((t) => seen.push([t, inTransaction]));
   await deleteRound(db, second);
   off();
-  expect(seen).toEqual([["round", false], ["hole_score", false]]);
+  expect(seen).toEqual([["round", false], ["hole_score", false], ["shot", false]]);
   expect(live()).toEqual([{ round_id: first }]);
   expect(raw.prepare("SELECT count(*) AS n FROM hole_score").get()).toEqual({ n: 2 });
   expect(await roundHoles(db, second)).toEqual([]);
@@ -887,4 +889,147 @@ test("with no GHIN index, tee off copies the app estimate from finished rounds",
   for (let hole = 1; hole <= 18; hole++) await saveScore(db, official, hole, { score: hole === 1 ? 12 : 5 });
   await endRound(db, official);
   expect((await pastRounds(db)).find((r) => r.id === official)?.differential).toBe(20);
+});
+
+const iron: ClubEntry = { type: "iron", name: " 7-iron ", carryYd: 160, chestYd: null, waistYd: null, kneeYd: null };
+
+test("the bag saves, sorts longest first, and a new distance alone restarts its count", async () => {
+  const { db } = await setup();
+  jest.useFakeTimers({ now: new Date("2027-05-01T00:00:00Z") });
+  const id = await saveClub(db, iron);
+  await saveClub(db, { ...iron, type: "wedge", name: "56°", carryYd: 85, chestYd: 70, waistYd: 55, kneeYd: 35 });
+  expect((await clubs(db)).map((c) => c.name)).toEqual(["7-iron", "56°"]);
+  expect((await clubs(db))[1]).toMatchObject({ type: "wedge", carryYd: 85, chestYd: 70, waistYd: 55, kneeYd: 35 });
+
+  jest.setSystemTime(new Date("2027-05-02T00:00:00Z"));
+  const edit: ClubEntry = { type: "hybrid", name: "7i", carryYd: 160, chestYd: 120, waistYd: 90, kneeYd: 40 };
+  await saveClub(db, edit, id);
+  expect((await clubs(db))[0]).toEqual({ ...edit, id, carrySetAt: "2027-05-01T00:00:00.000Z" });
+  await saveClub(db, { ...iron, carryYd: 155 }, id);
+  expect((await clubs(db))[0]).toMatchObject({ carryYd: 155, carrySetAt: "2027-05-02T00:00:00.000Z" });
+  jest.useRealTimers();
+
+  await removeClub(db, id);
+  expect((await clubs(db)).map((c) => c.name)).toEqual(["56°"]);
+  await expect(saveClub(db, iron, id)).rejects.toThrow("gone");
+});
+
+test.each<Partial<ClubEntry>>([
+  { name: "  " },
+  { carryYd: 0 },
+  { carryYd: 451 },
+  { carryYd: 150.5 },
+  { carryYd: NaN },
+  { chestYd: 0 },
+  { waistYd: -1 },
+  { kneeYd: 1.5 },
+])("a club with %o is refused", async (bad) => {
+  const { db } = await setup();
+  await expect(saveClub(db, { ...iron, ...bad })).rejects.toThrow();
+  expect(await clubs(db)).toEqual([]);
+});
+
+test("the starting bag fills an empty bag once", async () => {
+  const { db } = await setup();
+  const events: string[] = [];
+  const off = onChange((t) => events.push(t));
+  await addStartingBag(db, 235);
+  await addStartingBag(db, 200);
+  const bag = await clubs(db);
+  expect(bag).toHaveLength(11);
+  expect(bag[0]).toMatchObject({ name: "Driver", carryYd: 235 });
+  for (const c of bag) await removeClub(db, c.id);
+  events.length = 0;
+  // a bag emptied by hand can be started again, and both writes announce themselves
+  await addStartingBag(db, 200);
+  await saveClub(db, iron);
+  expect(events).toEqual(["club", "club"]);
+  expect(await clubs(db)).toHaveLength(12);
+  off();
+});
+
+async function marked() {
+  const { db, courseId } = await setup();
+  const roundId = await teeOff(db, courseId);
+  const clubId = await saveClub(db, iron);
+  const mark = { roundId, holeIndex: 1, clubId, swing: "full" as const, lat: 41.3, lon: -96.13, lie: "fairway" as const };
+  return { db, courseId, roundId, clubId, mark };
+}
+
+test("marks read back with distances, can be changed and undone, and keep a removed club's name", async () => {
+  const { db, clubId, mark } = await marked();
+  const events: string[] = [];
+  const off = onChange((t) => events.push(t));
+  jest.useFakeTimers({ now: new Date("2027-05-01T00:00:00Z") });
+  const first = await markBall(db, mark);
+  jest.setSystemTime(new Date("2027-05-01T00:05:00Z"));
+  const second = await markBall(db, { ...mark, lat: 41.301 });
+  jest.useRealTimers();
+  expect(await shots(db)).toEqual([
+    { ...mark, id: first, clubName: "7-iron", markedAt: "2027-05-01T00:00:00.000Z", yd: 122 },
+    { ...mark, id: second, lat: 41.301, clubName: "7-iron", markedAt: "2027-05-01T00:05:00.000Z", yd: null },
+  ]);
+
+  await setShotClub(db, first, null, "waist");
+  await setShotLie(db, first, "recovery");
+  expect((await shots(db))[0]).toMatchObject({ clubId: null, clubName: null, swing: "waist", lie: "recovery" });
+
+  await undoMark(db, second);
+  await expect(setShotLie(db, second, "rough")).rejects.toThrow("gone");
+  await setShotClub(db, first, clubId, "full");
+  await removeClub(db, clubId);
+  expect(await shots(db)).toMatchObject([{ id: first, clubName: "7-iron", yd: null }]);
+  expect(events).toEqual(["shot", "shot", "shot", "shot", "shot", "shot", "club"]);
+  off();
+});
+
+test.each<[string, Partial<MarkEntry>]>([
+  ["hole 0", { holeIndex: 0 }],
+  ["half a hole", { holeIndex: 1.5 }],
+  ["no latitude", { lat: NaN }],
+  ["a latitude off the earth", { lat: 91 }],
+  ["a longitude off the earth", { lon: 181 }],
+  ["an unknown round", { roundId: "nope" }],
+])("a mark with %s is refused", async (_, bad) => {
+  const { db, mark } = await marked();
+  await expect(markBall(db, { ...mark, ...bad })).rejects.toThrow();
+  expect(await shots(db)).toEqual([]);
+});
+
+test("a finished round takes no marks, and deleting a round deletes only its shots", async () => {
+  const { db, courseId, roundId, mark } = await marked();
+  await markBall(db, mark);
+  await endRound(db, roundId);
+  await expect(markBall(db, mark)).rejects.toThrow("isn't being played");
+  const next = await teeOff(db, courseId);
+  await markBall(db, { ...mark, roundId: next });
+  await deleteRound(db, roundId);
+  expect((await shots(db)).map((s) => s.roundId)).toEqual([next]);
+  // a deleted round keeps its status, so the mark must look at deleted_at too
+  await deleteRound(db, next);
+  await expect(markBall(db, { ...mark, roundId: next })).rejects.toThrow("isn't being played");
+  const last = await teeOff(db, courseId);
+  await markBall(db, { ...mark, roundId: last });
+  expect((await shots(db)).map((s) => s.roundId)).toEqual([last]);
+});
+
+test("a version 5 database gains the bag and shots and keeps its rounds", async () => {
+  const { db, raw } = memoryDb();
+  await migrate(db, migrations.slice(0, 5));
+  await oldRound(db, await courseRefFor(db, miracleHill));
+  await migrate(db);
+  expect(version(raw)).toBe(6);
+  expect(await getRound(db, "old")).toMatchObject({ pars: "[4]" });
+  expect(await clubs(db)).toEqual([]);
+  await deleteRound(db, "old");
+  expect(await getRound(db, "old")).toBeNull();
+});
+
+test("the bag trims on edit, takes 450 yards, and orders a tie by name", async () => {
+  const { db } = await setup();
+  const id = await saveClub(db, { ...iron, name: "b", carryYd: 450 });
+  await saveClub(db, { ...iron, name: "a", carryYd: 450 });
+  expect((await clubs(db)).map((c) => c.name)).toEqual(["a", "b"]);
+  await saveClub(db, { ...iron, name: " c ", carryYd: 450 }, id);
+  expect((await clubs(db)).map((c) => c.name)).toEqual(["a", "c"]);
 });

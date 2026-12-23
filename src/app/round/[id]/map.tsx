@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import MapView, { Circle, type MapPressEvent, Marker } from "react-native-maps";
 import { useSQLiteContext } from "expo-sqlite";
 import { router, useLocalSearchParams } from "expo-router";
@@ -190,37 +190,40 @@ export default function HoleMap() {
       </SafeAreaView>
 
       <SafeAreaView style={styles.panel} edges={["bottom"]}>
-        {noSignal ? <Text style={styles.note}>{noSignal}</Text> : null}
-        {placing ? (
-          <Text style={styles.body}>
-            {found ? "Tap the middle of the green to move it." : `Hole ${holeNo} isn't mapped. Tap the middle of its green.`}
-          </Text>
-        ) : measured ? (
-          <Text style={styles.measured} accessibilityLiveRegion="polite">
-            {[
-              measured.fromYou !== undefined && `${measured.fromYou} from you`,
-              measured.toPin !== undefined && `${measured.toPin} to pin`,
-            ]
-              .filter(Boolean)
-              .join(" · ") || "Waiting for GPS"}
-          </Text>
-        ) : showStrip ? null : (
-          <Text style={styles.hint}>
-            {green ? "Tap the green to set the pin. Tap anywhere else to measure." : "Tap anywhere to measure. Move green taps it again."}
-          </Text>
-        )}
-        {yards?.kind === "yards" && yards.source === "tap" ? (
-          <Text style={styles.body}>{yards.center} to your tap</Text>
-        ) : yards?.kind === "yards" && !yards.onGreen ? (
-          <Text style={styles.body}>
-            Front {yards.front} · Center {yards.center} · Back {yards.back}
-          </Text>
-        ) : null}
-        {hazards.map((h) => (
-          <Text key={h.id} style={styles.body} accessibilityLabel={hazardLabel(h)}>
-            {hazardText(h)}
-          </Text>
-        ))}
+        {/* only the text scrolls, so the buttons stay put and the hole stays in view */}
+        <ScrollView style={styles.info} contentContainerStyle={styles.infoContent}>
+          {noSignal ? <Text style={styles.note}>{noSignal}</Text> : null}
+          {placing ? (
+            <Text style={styles.body}>
+              {found ? "Tap the middle of the green to move it." : `Hole ${holeNo} isn't mapped. Tap the middle of its green.`}
+            </Text>
+          ) : measured ? (
+            <Text style={styles.measured} accessibilityLiveRegion="polite">
+              {[
+                measured.fromYou !== undefined && `${measured.fromYou} from you`,
+                measured.toPin !== undefined && `${measured.toPin} to pin`,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "Waiting for GPS"}
+            </Text>
+          ) : showStrip ? null : (
+            <Text style={styles.hint}>
+              {green ? "Tap the green to set the pin. Tap anywhere else to measure." : "Tap anywhere to measure. Move green taps it again."}
+            </Text>
+          )}
+          {yards?.kind === "yards" && yards.source === "tap" ? (
+            <Text style={styles.body}>{yards.center} to your tap</Text>
+          ) : yards?.kind === "yards" && !yards.onGreen ? (
+            <Text style={styles.body}>
+              Front {yards.front} · Center {yards.center} · Back {yards.back}
+            </Text>
+          ) : null}
+          {hazards.slice(0, 2).map((h) => (
+            <Text key={h.id} style={styles.body} accessibilityLabel={hazardLabel(h)}>
+              {hazardText(h)}
+            </Text>
+          ))}
+        </ScrollView>
         {playing ? (
           <>
             {showStrip ? <MarkStrip marking={marking} /> : null}
@@ -277,6 +280,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+    maxHeight: "60%",
     paddingHorizontal: 20,
     paddingTop: 12,
     gap: 8,
@@ -284,6 +288,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
+  info: { flexGrow: 0, flexShrink: 1 },
+  infoContent: { gap: 8 },
   note: { ...font.regular, fontSize: size.body, color: color.ink },
   primary: { minHeight: 56, borderRadius: radius.card, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
   primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },

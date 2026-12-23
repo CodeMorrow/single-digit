@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
 import { SQLiteProvider } from "expo-sqlite";
 import { migrate } from "@/data/db";
-import { color } from "@/theme";
+import { color, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 export default function RootLayout() {
@@ -45,7 +45,7 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   error: { flex: 1, justifyContent: "center", padding: 24, gap: 12, backgroundColor: color.paper },
-  title: { fontSize: 20, fontWeight: "600", color: color.ink },
+  title: { fontSize: size.heading, fontWeight: "600", color: color.ink },
   body: { color: color.ink },
-  detail: { color: color.muted, fontSize: 12 },
+  detail: { color: color.muted, fontSize: size.label },
 });

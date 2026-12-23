@@ -10,7 +10,8 @@ import { useFix } from "@/round/useFix";
 import { useHole } from "@/round/useHole";
 import { useRoundLog } from "@/round/useRoundLog";
 import { type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
-import { color } from "@/theme";
+import { Chevron, Close } from "@/Icons";
+import { color, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 // big numbers grow with Dynamic Type only this far, so the screen still fits (the rest of the text scales fully)
@@ -30,7 +31,7 @@ export default function Round() {
   const { data: course, error: courseError } = useCourse(round?.course_ref_id ?? "");
   const gps = useFix();
   const [logError, setLogError] = useState<string>();
-  useAnnounce(logError ? "The fix log couldn't be written. Yards still work." : undefined);
+  useAnnounce(logError ? "The GPS track couldn't be written. Yards still work." : undefined);
   const log = useMemo(() => fixLog(id), [id]);
 
   const { holes, hole, holeNo, green, pin } = useHole(round, course);
@@ -86,7 +87,7 @@ export default function Round() {
   if (course === null)
     return (
       <Message
-        text="This course isn't on the phone any more, so this round has no yards. End it, or save the course again from Search."
+        text="This course isn't on the phone any more, so this round has no yards. End it, or save the course again from Find a course."
         back
         onEnd={() => endRound(db, round.id).then(() => router.dismissTo("/"), saveFailedAlert)}
       />
@@ -117,7 +118,7 @@ export default function Round() {
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: "Delete this round?",
-        message: `Your round at ${course.name} and its GPS fix log are deleted from this phone. This can't be undone. The course stays saved.`,
+        message: `Your round at ${course.name} and its GPS track are deleted from this phone. This can't be undone. The course stays saved.`,
         options: ["Delete round", "Keep it"],
         cancelButtonIndex: 1,
       },
@@ -130,8 +131,8 @@ export default function Round() {
     );
   const addLaser = () =>
     Alert.prompt(
-      "Laser reading",
-      `Yards your laser shows to the pin on hole ${holeNo}. Saved in the fix log next to what the app shows.`,
+      "Laser rangefinder",
+      `Yards your rangefinder shows to the pin on hole ${holeNo}. Saved in the GPS track next to what the app shows.`,
       (text) => {
         const laserYd = Number(text);
         if (!Number.isFinite(laserYd) || laserYd <= 0) return;
@@ -151,9 +152,9 @@ export default function Round() {
     );
   const shareLog = async () => {
     const file = fixLogFile(round.id);
-    if (!file.exists) return Alert.alert("No fixes logged yet", "The log starts with the first GPS fix on this round.");
+    if (!file.exists) return Alert.alert("No GPS track yet", "It starts with the first GPS fix on this round.");
     // the log itself is fine here, so not the "couldn't be written" line
-    await Share.share({ url: file.uri }).catch((e: Error) => Alert.alert("The fix log couldn't be shared", `Try again.\n\n${e.message}`));
+    await Share.share({ url: file.uri }).catch((e: Error) => Alert.alert("The GPS track couldn't be shared", `Try again.\n\n${e.message}`));
   };
 
   const openMap = () => router.push({ pathname: "/round/[id]/map", params: { id: round.id } });
@@ -194,12 +195,12 @@ export default function Round() {
           accessibilityRole="button"
           accessibilityLabel="Close round"
         >
-          <Text style={styles.icon}>✕</Text>
+          <Close color={color.ink} />
         </Pressable>
         <View style={[styles.titleRow, styles.shrink]}>
           <Arrow
             label="Previous hole"
-            glyph="‹"
+            back
             disabled={!hole || holeNo <= first}
             onPress={() => goTo(holes[holes.indexOf(hole!) - 1].index)}
           />
@@ -215,7 +216,6 @@ export default function Round() {
           </Pressable>
           <Arrow
             label="Next hole"
-            glyph="›"
             disabled={!hole || holeNo >= last}
             onPress={() => goTo(holes[holes.indexOf(hole!) + 1].index)}
           />
@@ -284,7 +284,7 @@ export default function Round() {
                     accessibilityLabel={`${label.toLowerCase()} ${value} yards${stale ? ", waiting for a fresh fix" : ""}`}
                   >
                     <Text style={[styles.colLabel, selected && styles.onGreenFill]}>{label}</Text>
-                    {/* one line, shrunk to the column: three digits at 64 pt are wider than a third of a phone */}
+                    {/* one line, shrunk to the column: three digits at 68 pt are wider than a third of a phone */}
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -323,7 +323,7 @@ export default function Round() {
       <View style={styles.footer}>
         {logError ? (
           <>
-            <Text style={styles.sub}>The fix log couldn&apos;t be written. Yards still work.</Text>
+            <Text style={styles.sub}>The GPS track couldn&apos;t be written. Yards still work.</Text>
             <Text selectable style={[styles.detail, styles.center]}>
               {logError}
             </Text>
@@ -338,10 +338,10 @@ export default function Round() {
         </Pressable>
         <View style={styles.footerRow}>
           <Pressable style={styles.secondary} onPress={addLaser} accessibilityRole="button">
-            <Text style={styles.secondaryText}>Add laser reading</Text>
+            <Text style={styles.secondaryText}>Add laser yards</Text>
           </Pressable>
           <Pressable style={styles.secondary} onPress={shareLog} accessibilityRole="button">
-            <Text style={styles.secondaryText}>Share fix log</Text>
+            <Text style={styles.secondaryText}>Share GPS track</Text>
           </Pressable>
         </View>
         <Text style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
@@ -365,12 +365,12 @@ function Note({ text, children }: { text: string; children: React.ReactNode }) {
 
 function Arrow({
   label,
-  glyph,
+  back,
   disabled,
   onPress,
 }: {
   label: string;
-  glyph: string;
+  back?: boolean;
   disabled: boolean;
   onPress: () => void;
 }) {
@@ -382,7 +382,9 @@ function Arrow({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Text style={[styles.arrow, disabled && styles.disabled]}>{glyph}</Text>
+      <View style={disabled && styles.disabled}>
+        <Chevron back={back} color={disabled ? color.muted : color.green} />
+      </View>
     </Pressable>
   );
 }
@@ -421,29 +423,27 @@ const styles = StyleSheet.create({
   // a long course name gets cut with … so the › arrow stays on screen
   shrink: { flexShrink: 1 },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  icon: { fontSize: 20, color: color.ink },
-  arrow: { fontSize: 32, color: color.green },
-  disabled: { color: color.line },
-  title: { fontSize: 22, fontWeight: "700", color: color.ink, textAlign: "center" },
-  sub: { fontSize: 14, color: color.muted, textAlign: "center" },
+  disabled: { opacity: 0.45 },
+  title: { fontSize: size.heading, fontWeight: "700", color: color.ink, textAlign: "center" },
+  sub: { fontSize: size.body, color: color.muted, textAlign: "center" },
   note: {
     marginHorizontal: 20,
     marginTop: 8,
     padding: 12,
     gap: 6,
-    borderRadius: 12,
+    borderRadius: radius.card,
     borderWidth: 1,
     backgroundColor: color.note,
     borderColor: color.noteBorder,
   },
-  noteText: { fontSize: 15, color: color.ink },
-  link: { fontSize: 15, fontWeight: "600", color: color.green },
+  noteText: { fontSize: size.body, color: color.ink },
+  link: { fontSize: size.body, fontWeight: "600", color: color.green },
   textButton: { minHeight: 44, justifyContent: "center" },
-  primary: { minHeight: 56, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
-  primaryText: { fontSize: 17, fontWeight: "700", color: color.onInk },
+  primary: { minHeight: 56, borderRadius: radius.card, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
+  primaryText: { fontSize: size.button, fontWeight: "700", color: color.onInk },
   scroll: { flex: 1 },
   body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
-  body15: { fontSize: 15, color: color.ink },
+  body15: { fontSize: size.body, color: color.ink },
   block: { flexDirection: "row", gap: 8 },
   col: {
     flex: 1,
@@ -451,22 +451,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 14,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: color.green,
     backgroundColor: color.card,
   },
   colSelected: { backgroundColor: color.green },
   pinBlock: { alignItems: "center" },
-  colLabel: { fontSize: 13, fontWeight: "700", color: color.green },
-  number: { fontSize: 40, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
-  bigNumber: { fontSize: 64, fontWeight: "800", color: color.ink, fontVariant: ["tabular-nums"] },
+  colLabel: { fontSize: size.label, fontWeight: "700", color: color.green },
+  number: { fontSize: size.yardage, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
+  bigNumber: { fontSize: size.center, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
   onGreenFill: { color: color.onGreen },
   // the one solid green card (design: plays-like 44 / 700)
-  playsLike: { alignItems: "center", padding: 12, borderRadius: 16, backgroundColor: color.green },
-  playsLikeNumber: { fontSize: 44, fontWeight: "700", color: color.onGreen, fontVariant: ["tabular-nums"] },
-  playsLikeText: { fontSize: 15, fontWeight: "600", color: color.onGreen },
-  hazard: { fontSize: 17, fontWeight: "600", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
+  playsLike: { alignItems: "center", padding: 12, borderRadius: radius.hero, backgroundColor: color.green },
+  playsLikeNumber: { fontSize: size.playsLike, fontWeight: "700", color: color.onGreen, fontVariant: ["tabular-nums"] },
+  playsLikeText: { fontSize: size.body, fontWeight: "600", color: color.onGreen },
+  hazard: { fontSize: size.button, fontWeight: "600", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
   // muted: an old fix (phone was locked, or no update for 10 s) until a fresh one arrives
   // dimmed, not faded out: ink on paper stays 6.3:1; white on the green card is 3.8:1, AA only for its 44 pt number; the "Waiting…" line says why
   stale: { opacity: 0.7 },
@@ -484,12 +484,12 @@ const styles = StyleSheet.create({
     minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 14,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: color.green,
   },
-  secondaryText: { fontSize: 15, fontWeight: "600", color: color.green },
-  detail: { fontSize: 12, color: color.muted },
+  secondaryText: { fontSize: size.body, fontWeight: "600", color: color.green },
+  detail: { fontSize: size.label, color: color.muted },
   center: { textAlign: "center" },
-  attribution: { fontSize: 11, color: color.muted, textAlign: "center" },
+  attribution: { fontSize: size.caption, color: color.muted, textAlign: "center" },
 });

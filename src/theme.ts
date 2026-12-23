@@ -46,3 +46,7 @@ export const dark: typeof light = {
 
 // shortcut: light only (design rules); follow the phone's setting when dark is added.
 export const color = light;
+
+// Type scale and corner radii from the design rules. Weights are 400, 600 and 700 only.
+export const size = { caption: 11, label: 13, body: 15, button: 17, heading: 20, title: 28, yardage: 40, playsLike: 44, center: 68 };
+export const radius = { small: 10, card: 14, hero: 16, pill: 22 };

@@ -12,7 +12,8 @@ import { failText } from "@/failText";
 import { findPlace } from "@/sources/nominatim";
 import { fetchCourse, searchCourses } from "@/sources/overpass";
 import type { CourseHit } from "@/sources/osm";
-import { color } from "@/theme";
+import { Chevron } from "@/Icons";
+import { color, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 type Stage = "fetching" | "reading" | "saving";
@@ -158,7 +159,7 @@ export default function Search() {
         returnKeyType="search"
         autoCorrect={false}
         clearButtonMode="while-editing"
-        accessibilityLabel="Search courses"
+        accessibilityLabel="Find a course"
       />
       {locationNote && (
         <View style={styles.note}>
@@ -205,7 +206,8 @@ export default function Search() {
                     accessibilityRole="button"
                     accessibilityLabel={`${name}, saved. Open`}
                   >
-                    <Text style={styles.secondaryText}>Saved ›</Text>
+                    <Text style={styles.secondaryText}>Saved</Text>
+                    <Chevron color={color.green} />
                   </Pressable>
                 ) : (
                   <Pressable
@@ -247,33 +249,35 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 48,
     paddingHorizontal: 14,
-    borderRadius: 12,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: color.line,
     backgroundColor: color.card,
-    fontSize: 15,
+    fontSize: size.body,
     color: color.ink,
   },
-  note: { backgroundColor: color.note, borderColor: color.noteBorder, borderWidth: 1, borderRadius: 12, padding: 12, gap: 10 },
-  body: { fontSize: 15, color: color.ink },
-  muted: { fontSize: 14, color: color.muted },
+  note: { backgroundColor: color.note, borderColor: color.noteBorder, borderWidth: 1, borderRadius: radius.card, padding: 12, gap: 10 },
+  body: { fontSize: size.body, color: color.ink },
+  muted: { fontSize: size.body, color: color.muted },
   row: { paddingVertical: 10, gap: 8, borderBottomWidth: 1, borderBottomColor: color.line },
   rowTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   rowText: { flex: 1, gap: 2 },
-  rowName: { fontSize: 15, fontWeight: "600", color: color.ink },
+  rowName: { fontSize: size.body, fontWeight: "600", color: color.ink },
   secondary: {
+    flexDirection: "row",
+    gap: 8,
     minHeight: 44,
     minWidth: 88,
     paddingHorizontal: 14,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 10,
+    borderRadius: radius.small,
     borderWidth: 1,
     borderColor: color.green,
   },
-  secondaryText: { fontSize: 15, fontWeight: "600", color: color.green },
+  secondaryText: { fontSize: size.body, fontWeight: "600", color: color.green },
   start: { alignSelf: "flex-start" },
   track: { height: 6, borderRadius: 3, backgroundColor: color.line, overflow: "hidden", marginBottom: 4 },
   bar: { height: 6, backgroundColor: color.green },
-  attribution: { fontSize: 11, color: color.muted },
+  attribution: { fontSize: size.caption, color: color.muted },
 });

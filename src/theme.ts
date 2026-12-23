@@ -47,6 +47,15 @@ export const dark: typeof light = {
 // shortcut: light only (design rules); follow the phone's setting when dark is added.
 export const color = light;
 
-// Type scale and corner radii from the design rules. Weights are 400, 600 and 700 only.
+// Spread one into every text style. The family name carries the weight, so styles never set fontWeight.
+// Loaded in app/_layout.tsx. Display (Space Grotesk) is for numbers and screen titles.
+export const font = {
+  regular: { fontFamily: "Inter_400Regular" },
+  semibold: { fontFamily: "Inter_600SemiBold" },
+  bold: { fontFamily: "Inter_700Bold" },
+  display: { fontFamily: "SpaceGrotesk_700Bold" },
+};
+
+// Type scale and corner radii from the design rules.
 export const size = { caption: 11, label: 13, body: 15, button: 17, heading: 20, title: 28, yardage: 40, playsLike: 44, center: 68 };
 export const radius = { small: 10, card: 14, hero: 16, pill: 22 };

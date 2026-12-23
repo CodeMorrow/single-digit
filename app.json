@@ -44,7 +44,8 @@
           "motionUsagePermission": false,
           "locationFullAccuracyPermission": false
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,

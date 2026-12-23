@@ -8,7 +8,7 @@ import { fetchHeights, heightsFailure, holesWithoutHeights } from "@/data/elevat
 import { failText } from "@/failText";
 import { useCourse, usePlayingRound } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
-import { color, radius, size } from "@/theme";
+import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -167,15 +167,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: color.ink,
   },
-  primaryText: { fontSize: size.button, fontWeight: "700", color: color.onInk },
+  primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },
   busy: { opacity: 0.6 },
   textButton: { minHeight: 44, justifyContent: "center" },
-  link: { fontSize: size.body, fontWeight: "600", color: color.green },
+  link: { ...font.semibold, fontSize: size.body, color: color.green },
   pad: { padding: 20, gap: 14 },
-  title: { fontSize: size.title, fontWeight: "700", color: color.ink },
+  title: { ...font.display, fontSize: size.title, color: color.ink },
   card: { backgroundColor: color.card, borderColor: color.line, borderWidth: 1, borderRadius: radius.card, padding: 14, gap: 6 },
-  body: { fontSize: size.body, color: color.ink },
-  muted: { fontSize: size.body, color: color.muted },
-  detail: { fontSize: size.label, color: color.muted },
-  attribution: { fontSize: size.caption, color: color.muted },
+  body: { ...font.regular, fontSize: size.body, color: color.ink },
+  muted: { ...font.regular, fontSize: size.body, color: color.muted },
+  detail: { ...font.regular, fontSize: size.label, color: color.muted },
+  attribution: { ...font.regular, fontSize: size.caption, color: color.muted },
 });

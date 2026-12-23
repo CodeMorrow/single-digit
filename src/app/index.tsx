@@ -6,7 +6,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { usePlayingRound, useSavedCourses } from "@/data/hooks";
 import { endRound, type PlayingRound, roundIsOld } from "@/data/rounds";
 import { Chevron } from "@/Icons";
-import { color, radius, size } from "@/theme";
+import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -115,11 +115,11 @@ const styles = StyleSheet.create({
     backgroundColor: color.ink,
   },
   resume: { minHeight: 60, borderRadius: radius.card, padding: 14, justifyContent: "center", backgroundColor: color.green },
-  primaryText: { fontSize: size.button, fontWeight: "700", color: color.onInk },
-  resumeText: { fontSize: size.button, fontWeight: "700", color: color.onGreen },
-  resumeSub: { fontSize: size.body, color: color.onGreen },
+  primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },
+  resumeText: { ...font.bold, fontSize: size.button, color: color.onGreen },
+  resumeSub: { ...font.regular, fontSize: size.body, color: color.onGreen },
   screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20, gap: 14 },
-  title: { fontSize: size.title, fontWeight: "700", color: color.ink, marginTop: 8 },
+  title: { ...font.display, fontSize: size.title, color: color.ink, marginTop: 8 },
   search: {
     minHeight: 48,
     justifyContent: "center",
@@ -129,10 +129,10 @@ const styles = StyleSheet.create({
     borderColor: color.line,
     backgroundColor: color.card,
   },
-  searchText: { fontSize: size.body, color: color.muted },
-  heading: { fontSize: size.body, fontWeight: "700", color: color.ink },
-  muted: { fontSize: size.body, color: color.muted },
-  detail: { fontSize: size.label, color: color.muted },
+  searchText: { ...font.regular, fontSize: size.body, color: color.muted },
+  heading: { ...font.bold, fontSize: size.body, color: color.ink },
+  muted: { ...font.regular, fontSize: size.body, color: color.muted },
+  detail: { ...font.regular, fontSize: size.label, color: color.muted },
   row: {
     minHeight: 52,
     flexDirection: "row",
@@ -143,5 +143,5 @@ const styles = StyleSheet.create({
   },
   trail: { flexDirection: "row", alignItems: "center", gap: 8 },
   shrink: { flexShrink: 1 },
-  rowName: { fontSize: size.body, fontWeight: "600", color: color.ink, flexShrink: 1 },
+  rowName: { ...font.semibold, fontSize: size.body, color: color.ink, flexShrink: 1 },
 });

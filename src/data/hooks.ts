@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSQLiteContext } from "expo-sqlite";
 import { type Db, type Table, onChange } from "./db";
+import { clubs } from "./clubs";
 import { getCourse, savedCourses } from "./courses";
 import { greenTaps } from "./greenTaps";
 import { courseHeights, fetchingHeights } from "./elevation";
@@ -94,3 +95,7 @@ export function useRoundHoles(id: string) {
   const load = useCallback((db: Db) => roundHoles(db, id), [id]);
   return useLive(load, SCORE_TABLES);
 }
+
+const CLUB_TABLES = ["club"] as const;
+
+export const useClubs = () => useLive(clubs, CLUB_TABLES);

@@ -67,14 +67,14 @@ export default function Play() {
   );
 }
 
-// The way into Settings. Shows the GHIN index, a dash with none (or while it can't be read).
+// The way into Bag and settings. Shows the GHIN index, a dash with none (or while it can't be read).
 function IndexPill() {
   const { data } = useSettings();
   const index = data?.handicapIndex ?? null;
   const text = index === null ? "–" : indexText(index);
   return (
     <Link href="/settings" asChild>
-      <Pressable style={styles.pill} accessibilityRole="button" accessibilityLabel={index !== null ? `Index ${text}. Settings` : data ? "No index set. Settings" : "Settings"}>
+      <Pressable style={styles.pill} accessibilityRole="button" accessibilityLabel={index !== null ? `Index ${text}. Bag and settings` : data ? "No index set. Bag and settings" : "Bag and settings"}>
         <Text style={styles.muted}>
           Index <Text style={styles.pillValue}>{text}</Text>
         </Text>

@@ -190,7 +190,7 @@ export default function HoleMap() {
       </SafeAreaView>
 
       <SafeAreaView style={styles.panel} edges={["bottom"]}>
-        {/* only the text scrolls, so the buttons stay put and the hole stays in view */}
+        {/* all but the buttons scrolls, so the cap can never push them off the screen */}
         <ScrollView style={styles.info} contentContainerStyle={styles.infoContent}>
           {noSignal ? <Text style={styles.note}>{noSignal}</Text> : null}
           {placing ? (
@@ -223,36 +223,34 @@ export default function HoleMap() {
               {hazardText(h)}
             </Text>
           ))}
+          {showStrip ? <MarkStrip marking={marking} /> : null}
+          {playing && marking.error ? <Text style={styles.note}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
+          {playing && marking.blocked ? <Text style={styles.body}>{marking.blocked}</Text> : null}
         </ScrollView>
         {playing ? (
-          <>
-            {showStrip ? <MarkStrip marking={marking} /> : null}
-            {marking.error ? <Text style={styles.note}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
-            {marking.blocked ? <Text style={styles.body}>{marking.blocked}</Text> : null}
-            <View style={styles.row}>
-              <Pressable
-                style={[styles.primary, styles.grow, marking.blocked && styles.disabled]}
-                onPress={() => {
-                  setMarkedHole(holeNo);
-                  marking.mark();
-                }}
-                disabled={!!marking.blocked}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: !!marking.blocked }}
-              >
-                <Text style={styles.primaryText}>Mark ball</Text>
-              </Pressable>
-              <Pressable
-                style={styles.secondary}
-                onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
-                accessibilityRole="button"
-              >
-                <Text style={styles.link}>Hole done</Text>
-              </Pressable>
-            </View>
-          </>
+          <View style={styles.row}>
+            <Pressable
+              style={[styles.primary, styles.grow, marking.blocked && styles.disabled]}
+              onPress={() => {
+                setMarkedHole(holeNo);
+                marking.mark();
+              }}
+              disabled={!!marking.blocked}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !!marking.blocked }}
+            >
+              <Text maxFontSizeMultiplier={1.4} style={styles.primaryText}>Mark ball</Text>
+            </Pressable>
+            <Pressable
+              style={styles.secondary}
+              onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
+              accessibilityRole="button"
+            >
+              <Text maxFontSizeMultiplier={1.4} style={styles.link}>Hole done</Text>
+            </Pressable>
+          </View>
         ) : null}
-        <Text style={styles.attribution}>© OpenStreetMap contributors · Apple Maps</Text>
+        <Text maxFontSizeMultiplier={1.4} style={styles.attribution}>© OpenStreetMap contributors · Apple Maps</Text>
       </SafeAreaView>
     </View>
   );

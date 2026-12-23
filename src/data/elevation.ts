@@ -9,12 +9,15 @@ export async function saveHeights(db: Db, courseRefId: string, holeId: string, g
   if (!(Number.isInteger(cols) && Number.isInteger(rows) && cols > 0 && rows > 0) || m.length !== cols * rows)
     throw new Error(`Height grid has ${m.length} cells, not ${cols} × ${rows}`);
   await db.runAsync(
-    `INSERT INTO elevation (course_ref_id, hole_id, grid, saved_at) VALUES (?, ?, ?, ?)
+    // only while the course is on the phone: this can be queued behind a Remove, and foreign keys are off
+    `INSERT INTO elevation (course_ref_id, hole_id, grid, saved_at)
+     SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM course WHERE course_ref_id = ?)
      ON CONFLICT (course_ref_id, hole_id) DO UPDATE SET grid = excluded.grid, saved_at = excluded.saved_at`,
     courseRefId,
     holeId,
     JSON.stringify({ origin, stepM, cols, rows, m }),
     now(),
+    courseRefId,
   );
   emitChange("elevation");
 }
@@ -71,7 +74,6 @@ export async function fetchHeights(
       if (values.every((v) => v == null)) continue;
       const m: (number | null)[] = new Array(grid.shape.cols * grid.shape.rows).fill(null);
       grid.points.forEach((p, i) => (m[p.cell] = values[i] ?? null));
-      // shortcut: checked, not locked; a Remove landing between this check and the save leaves one orphan hole. Lock if it shows up.
       if (!(await db.getFirstAsync("SELECT 1 FROM course WHERE course_ref_id = ?", courseRefId))) return;
       await saveHeights(db, courseRefId, h.id, { ...grid.shape, m });
     }

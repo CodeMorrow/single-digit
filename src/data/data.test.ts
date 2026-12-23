@@ -45,6 +45,7 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => jest.requireActual("node:cry
 let inTransaction = false;
 function memoryDb(): { db: Db; raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
+  const txn = {};
   const db = {
     execAsync: async (sql: string) => void raw.exec(sql),
     getFirstAsync: async (sql: string, ...p: SQLInputValue[]) => raw.prepare(sql).get(...p) ?? null,
@@ -57,7 +58,7 @@ function memoryDb(): { db: Db; raw: DatabaseSync } {
       raw.exec("BEGIN EXCLUSIVE");
       inTransaction = true;
       try {
-        await task(db);
+        await task(txn);
         raw.exec("COMMIT");
       } catch (e) {
         raw.exec("ROLLBACK");
@@ -67,12 +68,17 @@ function memoryDb(): { db: Db; raw: DatabaseSync } {
       }
     },
   };
+  Object.assign(txn, db);
   return { db: db as unknown as Db, raw };
 }
 
 const version = (raw: DatabaseSync) => (raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
 
 const miracleHill = { osm_type: "way" as const, osm_id: 123, name: "Miracle Hill", lat: 41.29, lon: -96.13 };
+
+// A course saved on this phone, without the map a test doesn't need.
+const cache = (raw: DatabaseSync, id: string) =>
+  raw.prepare("INSERT INTO course (course_ref_id, tags, outline, bbox, bytes, saved_at) VALUES (?, '{}', '[]', '[]', 0, '')").run(id);
 
 async function setup() {
   const { db, raw } = memoryDb();
@@ -116,6 +122,34 @@ test("a failed migration rolls back with its version bump", async () => {
   await expect(migrate(failingBump, [...migrations, ["CREATE TABLE half_done (a)"]])).rejects.toThrow("bump failed");
   expect(version(raw)).toBe(migrations.length);
   expect(raw.prepare("SELECT name FROM sqlite_master WHERE name = 'half_done'").get()).toBeUndefined();
+});
+
+// expo runs a transaction on its own connection, so a write that overlaps it fails with "database is locked".
+test("writes wait their turn, and a failed one doesn't block the next", async () => {
+  let busy = false;
+  const ran: string[] = [];
+  const write = async (name: string) => {
+    if (busy) throw new Error("database is locked");
+    busy = true;
+    await new Promise((r) => setTimeout(r, 1));
+    busy = false;
+    ran.push(name);
+    if (name === "bad") throw new Error("bad write");
+  };
+  const { db } = memoryDb();
+  const locking = {
+    ...db,
+    runAsync: (sql: string) => write(sql),
+    withExclusiveTransactionAsync: () => write("txn"),
+  } as unknown as Db;
+  await migrate(locking, []);
+  const done = await Promise.allSettled([
+    locking.withExclusiveTransactionAsync(async () => {}),
+    locking.runAsync("bad"),
+    locking.runAsync("after"),
+  ]);
+  expect(done.map((d) => d.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  expect(ran).toEqual(["txn", "bad", "after"]);
 });
 
 test("a database from a newer app version is refused", async () => {
@@ -377,6 +411,8 @@ test("heights save per hole, read back by OSM hole id with their nulls, and a re
   const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
   const seen: [string, boolean][] = [];
   const off = onChange((t) => seen.push([t, inTransaction]));
+  cache(raw, courseId);
+  cache(raw, other);
   await saveHeights(db, courseId, "way/1", GRID);
   await saveHeights(db, courseId, "way/2", { ...GRID, m: [1, 2, 3, 4, 5, 6] });
   await saveHeights(db, other, "way/1", { ...GRID, m: [5, 6, 7, 8, 9, 10] });
@@ -413,17 +449,27 @@ test("a grid whose cells don't match its size writes nothing", async () => {
 
 test("a corrupt row reads as missing; the other holes still read", async () => {
   const { db, raw, courseId } = await setup();
+  cache(raw, courseId);
   await saveHeights(db, courseId, "way/1", GRID);
   await saveHeights(db, courseId, "way/2", GRID);
   raw.exec("UPDATE elevation SET grid = '{not json' WHERE hole_id = 'way/2'");
   expect([...(await courseHeights(db, courseId)).keys()]).toEqual(["way/1"]);
 });
 
+test("heights that arrive after Remove are not saved", async () => {
+  const { db, raw, courseId } = await setup();
+  cache(raw, courseId);
+  cache(raw, await courseRefFor(db, { ...miracleHill, osm_id: 456 })); // another course stays saved
+  await Promise.all([removeCourse(db, courseId), saveHeights(db, courseId, "way/1", GRID)]);
+  expect(await courseHeights(db, courseId)).toEqual(new Map());
+});
+
 test("remove from phone deletes the course's heights, not another course's, and not while a round there plays", async () => {
-  const { db } = memoryDb();
+  const { db, raw } = memoryDb();
   await migrate(db);
   const id = await saveCourse(db, miracleHit, miracleGeo);
   const other = await courseRefFor(db, { ...miracleHill, osm_id: 456 });
+  cache(raw, other);
   await saveHeights(db, id, "way/1", GRID);
   await saveHeights(db, other, "way/1", GRID);
   const round = await teeOff(db, id);

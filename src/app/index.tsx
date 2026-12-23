@@ -6,6 +6,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { usePlayingRound, useSavedCourses } from "@/data/hooks";
 import { endRound, type PlayingRound, roundIsOld } from "@/data/rounds";
 import { Chevron } from "@/Icons";
+import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -90,7 +91,7 @@ function ResumeCard({ round }: { round: PlayingRound }) {
       <Text style={styles.muted}>
         Your round at {round.course_name} started {started} and is still open.
       </Text>
-      <Pressable style={styles.primary} onPress={() => endRound(db, round.id).catch((e: Error) => Alert.alert("The round couldn't be ended", e.message))} accessibilityRole="button">
+      <Pressable style={styles.primary} onPress={() => endRound(db, round.id).then(() => showScorecard(round.id)).catch((e: Error) => Alert.alert("The round couldn't be ended", e.message))} accessibilityRole="button">
         <Text style={styles.primaryText}>End round</Text>
       </Pressable>
       {open}

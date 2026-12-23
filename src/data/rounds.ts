@@ -74,8 +74,12 @@ export const setPin = async (db: Db, id: string, hole: number, pin: Pin) => {
 
 export const endRound = (db: Db, id: string) => updatePlaying(db, id, "status = 'done', ended_at = ?", now());
 
-export function getRound(db: Db, id: string): Promise<Round | null> {
-  return db.getFirstAsync<Round>("SELECT * FROM round WHERE id = ? AND deleted_at IS NULL", id);
+// The course name comes from course_ref, which outlives the course being removed from the phone.
+export function getRound(db: Db, id: string): Promise<PlayingRound | null> {
+  return db.getFirstAsync<PlayingRound>(
+    "SELECT r.*, c.name AS course_name FROM round r JOIN course_ref c ON c.id = r.course_ref_id WHERE r.id = ? AND r.deleted_at IS NULL",
+    id,
+  );
 }
 
 // Its scores are soft-deleted with it, in one transaction. Also deletes the round's fix log: it's a GPS track of the walk and sits in backed-up Documents (owner, 2026-12-17).

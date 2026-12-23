@@ -653,3 +653,15 @@ test("a soft-deleted score stays out of the card, keeps its deletion time, and t
   await deleteRound(db, id);
   expect(raw.prepare("SELECT count(*) AS n FROM hole_score WHERE deleted_at = 'then'").get()).toEqual({ n: 1 });
 });
+
+test("a round keeps its course name and card after the course is removed from the phone", async () => {
+  const { db, courseId } = await setup();
+  const id = await teeOff(db, courseId, [4]);
+  await saveScore(db, id, 1, { score: 5 });
+  await endRound(db, id);
+  const name = (await getRound(db, id))?.course_name;
+  await removeCourse(db, courseId);
+  expect(name).toBe(miracleHill.name);
+  expect((await getRound(db, id))?.course_name).toBe(name);
+  expect(await roundHoles(db, id)).toEqual([{ par: 4, ...BLANK, score: 5 }]);
+});

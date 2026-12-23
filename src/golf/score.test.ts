@@ -1,4 +1,4 @@
-import { fairways, greens, putting, scoreMark, scoreName, totals, type HoleScore } from './score';
+import { fairways, greens, parOf, putting, scoreMark, scoreName, toParText, totals, type HoleScore } from './score';
 
 const circle = (count: number, filled = false) => ({ shape: 'circle', count, filled });
 const square = (count: number, filled = false) => ({ shape: 'square', count, filled });
@@ -32,28 +32,28 @@ test('unknown par has no mark and no name, even for an ace', () => {
 test('out, in and total for 18 holes', () => {
   const holes = [...Array(9).fill(hole(5)), ...Array(9).fill(hole(3))];
   expect(totals(holes)).toEqual({
-    out: { score: 45, holes: 9, toPar: 9 },
-    in: { score: 27, holes: 9, toPar: -9 },
-    total: { score: 72, holes: 18, toPar: 0 },
+    out: { score: 45, holes: 9, toPar: 9, parHoles: 9 },
+    in: { score: 27, holes: 9, toPar: -9, parHoles: 9 },
+    total: { score: 72, holes: 18, toPar: 0, parHoles: 18 },
   });
 });
 
 test('a 9-hole round has nothing in', () => {
   const t = totals(Array(9).fill(hole(4)));
-  expect(t.out).toEqual({ score: 36, holes: 9, toPar: 0 });
-  expect(t.in).toEqual({ score: 0, holes: 0, toPar: null });
+  expect(t.out).toEqual({ score: 36, holes: 9, toPar: 0, parHoles: 9 });
+  expect(t.in).toEqual({ score: 0, holes: 0, toPar: null, parHoles: 0 });
   expect(t.total).toEqual(t.out);
 });
 
 test('a 19th hole is in the total only', () => {
   const t = totals([...Array(18).fill(hole(4)), hole(5, 3)]);
-  expect(t.in).toEqual({ score: 36, holes: 9, toPar: 0 });
-  expect(t.total).toEqual({ score: 77, holes: 19, toPar: 2 });
+  expect(t.in).toEqual({ score: 36, holes: 9, toPar: 0, parHoles: 9 });
+  expect(t.total).toEqual({ score: 77, holes: 19, toPar: 2, parHoles: 19 });
 });
 
 test('unscored holes are left out; unknown par counts strokes but not to par', () => {
-  expect(totals([hole(5), hole(null), hole(6, null)]).total).toEqual({ score: 11, holes: 2, toPar: 1 });
-  expect(totals([hole(6, null)]).total).toEqual({ score: 6, holes: 1, toPar: null });
+  expect(totals([hole(5), hole(null), hole(6, null)]).total).toEqual({ score: 11, holes: 2, toPar: 1, parHoles: 1 });
+  expect(totals([hole(6, null)]).total).toEqual({ score: 6, holes: 1, toPar: null, parHoles: 0 });
 });
 
 test('green in regulation is score minus putts within par minus two', () => {
@@ -90,4 +90,13 @@ test('a null putts or fairway, as the database returns them, counts as not picke
   expect(greens(holes)).toEqual({ hit: 0, of: 0 });
   expect(putting(holes)).toEqual({ putts: 0, holes: 0 });
   expect(fairways(holes)).toEqual({ hit: 0, of: 0 });
+});
+
+test('to par reads as E, +n or −n', () => {
+  expect([toParText(0), toParText(9), toParText(-2)]).toEqual(['E', '+9', '−2']);
+});
+
+test('par of a nine is unknown when any hole is', () => {
+  expect(parOf([hole(null, 3), hole(5, 5)])).toBe(8);
+  expect(parOf([hole(4), hole(4, null), hole(4)])).toBeNull();
 });

@@ -459,6 +459,7 @@ test("a corrupt row reads as missing; the other holes still read", async () => {
 test("heights that arrive after Remove are not saved", async () => {
   const { db, raw, courseId } = await setup();
   cache(raw, courseId);
+  cache(raw, await courseRefFor(db, { ...miracleHill, osm_id: 456 })); // another course stays saved
   await Promise.all([removeCourse(db, courseId), saveHeights(db, courseId, "way/1", GRID)]);
   expect(await courseHeights(db, courseId)).toEqual(new Map());
 });

@@ -1024,3 +1024,12 @@ test("a version 5 database gains the bag and shots and keeps its rounds", async 
   await deleteRound(db, "old");
   expect(await getRound(db, "old")).toBeNull();
 });
+
+test("the bag trims on edit, takes 450 yards, and orders a tie by name", async () => {
+  const { db } = await setup();
+  const id = await saveClub(db, { ...iron, name: "b", carryYd: 450 });
+  await saveClub(db, { ...iron, name: "a", carryYd: 450 });
+  expect((await clubs(db)).map((c) => c.name)).toEqual(["a", "b"]);
+  await saveClub(db, { ...iron, name: " c ", carryYd: 450 }, id);
+  expect((await clubs(db)).map((c) => c.name)).toEqual(["a", "c"]);
+});

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
@@ -80,7 +80,6 @@ function Form({ courseId, holes, tees, tee }: { courseId: string; holes: Hole[];
     const result = teeEntry(form, numbers);
     if ("problem" in result) {
       setProblem(result.problem);
-      AccessibilityInfo.announceForAccessibility(result.problem);
       return;
     }
     setState("saving");

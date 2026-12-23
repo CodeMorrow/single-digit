@@ -52,6 +52,7 @@ test("indexProblem", () => {
   expect(indexProblem(good.map((n, i) => (i === 2 ? "19" : n)), numbers)).toMatchObject({ bad: [2] });
   expect(indexProblem(good.map((n, i) => (i === 2 ? "" : n)), numbers)?.text).toMatch(/Every hole/);
   expect(indexProblem(good.slice(0, 9), numbers.slice(0, 9))?.text).toMatch(/18-hole/);
+  expect(indexProblem([...good, "19"], [...numbers, 19])?.text).toMatch(/18-hole/);
 });
 
 test("limits: the edges save and prefill, one past them doesn't", () => {

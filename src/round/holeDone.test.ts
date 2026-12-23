@@ -19,5 +19,5 @@ test("saving moves on from the current hole only, and the last hole finishes", (
   expect(afterSave(holes, 1, 2)).toBe(2);
   expect(afterSave(holes, 2, 1)).toBe(1);
   expect(afterSave(holes, 3, 3)).toBeUndefined();
-  expect(afterSave(holes, 3, 1)).toBeUndefined();
+  expect(afterSave(holes, 3, 1)).toBe(1);
 });

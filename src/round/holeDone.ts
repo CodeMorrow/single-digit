@@ -13,11 +13,11 @@ export function openingHole(roundId: string, current: number, scored: (hole: num
 }
 
 /**
- * The hole the round is on after saving `saved`; undefined = that was the last hole, so the round is finished.
- * Scoring a hole other than the current one (the one just left, or an earlier one) doesn't move you.
+ * The hole the round is on after saving `saved`; undefined = you're on the last hole and saved it, so the round is finished.
+ * Scoring a hole other than the current one (the one just left, an earlier or a later one) doesn't move or finish.
  */
 export function afterSave(holes: number[], saved: number, current: number): number | undefined {
+  if (saved !== current) return current;
   const i = holes.indexOf(saved);
-  if (i === holes.length - 1) return undefined;
-  return saved === current ? holes[i + 1] : current;
+  return i === holes.length - 1 ? undefined : holes[i + 1];
 }

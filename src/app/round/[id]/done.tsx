@@ -91,7 +91,7 @@ function Form({
   const [busy, setBusy] = useState(false);
   const name = scoreName(score, par);
   const tooMany = (putts ?? 0) + (penalties ?? 0) > score ? "Putts and penalties add up to more than the score." : null;
-  useAnnounce(`${score}${name ? `, ${name}` : ""}`);
+  useAnnounce(`Hole ${hole}, ${score}${name ? `, ${name}` : ""}`);
   useAnnounce(tooMany);
   const extras = par === 3 ? "Add putts and penalties (optional)" : "Add putts, penalties, fairway (optional)";
 
@@ -118,7 +118,7 @@ function Form({
   return (
     <SafeAreaView style={styles.screen} edges={["bottom"]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel={`Back to hole ${current}`}>
+        <Pressable onPress={() => router.back()} disabled={busy} style={styles.back} accessibilityRole="button" accessibilityLabel={`Back to hole ${current}`}>
           <Chevron back color={color.green} />
           <Text style={styles.link}>Hole {current}</Text>
         </Pressable>

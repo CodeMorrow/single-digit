@@ -1,15 +1,23 @@
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
+import { useFonts } from "expo-font";
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
+import { SpaceGrotesk_700Bold } from "@expo-google-fonts/space-grotesk/700Bold";
 import { SQLiteProvider } from "expo-sqlite";
 import { migrate } from "@/data/db";
-import { color, size } from "@/theme";
+import { color, font, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 export default function RootLayout() {
   const [error, setError] = useState<Error | null>(null);
+  // A font that fails to load falls back to the system font rather than blocking the app.
+  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_600SemiBold, Inter_700Bold, SpaceGrotesk_700Bold });
   useAnnounce(error ? "Your data couldn't be opened. Nothing was deleted." : null);
   // shortcut: no Export button yet; add it here when export exists.
+  if (!fontsLoaded && !fontError) return null;
   if (error) {
     return (
       <View style={styles.error}>
@@ -28,7 +36,7 @@ export default function RootLayout() {
           headerStyle: { backgroundColor: color.paper },
           headerShadowVisible: false,
           headerTintColor: color.green,
-          headerTitleStyle: { color: color.ink },
+          headerTitleStyle: { ...font.display, color: color.ink },
           contentStyle: { backgroundColor: color.paper },
         }}
       >
@@ -45,7 +53,7 @@ export default function RootLayout() {
 
 const styles = StyleSheet.create({
   error: { flex: 1, justifyContent: "center", padding: 24, gap: 12, backgroundColor: color.paper },
-  title: { fontSize: size.heading, fontWeight: "600", color: color.ink },
-  body: { color: color.ink },
-  detail: { color: color.muted, fontSize: size.label },
+  title: { ...font.display, fontSize: size.heading, color: color.ink },
+  body: { ...font.regular, color: color.ink },
+  detail: { color: color.muted, ...font.regular, fontSize: size.label },
 });

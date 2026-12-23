@@ -13,7 +13,7 @@ import { useFix } from "@/round/useFix";
 import { useHole } from "@/round/useHole";
 import { hazardLabel, hazardText, hazardsInPlay, isTap, pointYards, roundYards } from "@/round/yards";
 import { Chevron } from "@/Icons";
-import { color, radius, size } from "@/theme";
+import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const RINGS_YD = [100, 50];
@@ -236,9 +236,9 @@ const styles = StyleSheet.create({
   back: { flexDirection: "row", alignItems: "center", gap: 6 },
   pillOn: { borderWidth: 2, borderColor: color.green },
   shrink: { flexShrink: 1 },
-  pillText: { fontSize: size.body, fontWeight: "600", color: color.ink },
+  pillText: { ...font.semibold, fontSize: size.body, color: color.ink },
   ringLabel: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.small, backgroundColor: color.mapLabel },
-  ringText: { fontSize: size.label, fontWeight: "700", color: color.onMap },
+  ringText: { ...font.bold, fontSize: size.label, color: color.onMap },
   panel: {
     position: "absolute",
     left: 0,
@@ -251,13 +251,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
-  note: { fontSize: size.body, color: color.ink },
+  note: { ...font.regular, fontSize: size.body, color: color.ink },
   hit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: color.onMap, backgroundColor: color.flag },
-  measured: { fontSize: size.heading, fontWeight: "700", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
-  hint: { fontSize: size.body, color: color.ink, textAlign: "center" },
+  measured: { ...font.display, fontSize: size.heading, color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
+  hint: { ...font.regular, fontSize: size.body, color: color.ink, textAlign: "center" },
   gone: { padding: 20, gap: 14, backgroundColor: color.paper },
-  link: { fontSize: size.body, fontWeight: "600", color: color.green },
-  body: { fontSize: size.body, color: color.ink, textAlign: "center" },
-  attribution: { fontSize: size.caption, color: color.muted, textAlign: "center", paddingBottom: 4 },
+  link: { ...font.semibold, fontSize: size.body, color: color.green },
+  body: { ...font.regular, fontSize: size.body, color: color.ink, textAlign: "center" },
+  attribution: { ...font.regular, fontSize: size.caption, color: color.muted, textAlign: "center", paddingBottom: 4 },
 });

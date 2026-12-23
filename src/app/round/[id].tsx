@@ -11,7 +11,7 @@ import { useHole } from "@/round/useHole";
 import { useRoundLog } from "@/round/useRoundLog";
 import { type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
 import { Chevron, Close } from "@/Icons";
-import { color, radius, size } from "@/theme";
+import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 // big numbers grow with Dynamic Type only this far, so the screen still fits (the rest of the text scales fully)
@@ -424,8 +424,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   disabled: { opacity: 0.45 },
-  title: { fontSize: size.heading, fontWeight: "700", color: color.ink, textAlign: "center" },
-  sub: { fontSize: size.body, color: color.muted, textAlign: "center" },
+  title: { ...font.display, fontSize: size.heading, color: color.ink, textAlign: "center" },
+  sub: { ...font.regular, fontSize: size.body, color: color.muted, textAlign: "center" },
   note: {
     marginHorizontal: 20,
     marginTop: 8,
@@ -436,14 +436,14 @@ const styles = StyleSheet.create({
     backgroundColor: color.note,
     borderColor: color.noteBorder,
   },
-  noteText: { fontSize: size.body, color: color.ink },
-  link: { fontSize: size.body, fontWeight: "600", color: color.green },
+  noteText: { ...font.regular, fontSize: size.body, color: color.ink },
+  link: { ...font.semibold, fontSize: size.body, color: color.green },
   textButton: { minHeight: 44, justifyContent: "center" },
   primary: { minHeight: 56, borderRadius: radius.card, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
-  primaryText: { fontSize: size.button, fontWeight: "700", color: color.onInk },
+  primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },
   scroll: { flex: 1 },
   body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 12, gap: 12 },
-  body15: { fontSize: size.body, color: color.ink },
+  body15: { ...font.regular, fontSize: size.body, color: color.ink },
   block: { flexDirection: "row", gap: 8 },
   col: {
     flex: 1,
@@ -458,15 +458,15 @@ const styles = StyleSheet.create({
   },
   colSelected: { backgroundColor: color.green },
   pinBlock: { alignItems: "center" },
-  colLabel: { fontSize: size.label, fontWeight: "700", color: color.green },
-  number: { fontSize: size.yardage, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
-  bigNumber: { fontSize: size.center, fontWeight: "700", color: color.ink, fontVariant: ["tabular-nums"] },
+  colLabel: { ...font.bold, fontSize: size.label, color: color.green },
+  number: { ...font.display, fontSize: size.yardage, color: color.ink, fontVariant: ["tabular-nums"] },
+  bigNumber: { ...font.display, fontSize: size.center, color: color.ink, fontVariant: ["tabular-nums"] },
   onGreenFill: { color: color.onGreen },
   // the one solid green card (design: plays-like 44 / 700)
   playsLike: { alignItems: "center", padding: 12, borderRadius: radius.hero, backgroundColor: color.green },
-  playsLikeNumber: { fontSize: size.playsLike, fontWeight: "700", color: color.onGreen, fontVariant: ["tabular-nums"] },
-  playsLikeText: { fontSize: size.body, fontWeight: "600", color: color.onGreen },
-  hazard: { fontSize: size.button, fontWeight: "600", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
+  playsLikeNumber: { ...font.display, fontSize: size.playsLike, color: color.onGreen, fontVariant: ["tabular-nums"] },
+  playsLikeText: { ...font.semibold, fontSize: size.body, color: color.onGreen },
+  hazard: { ...font.semibold, fontSize: size.button, color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
   // muted: an old fix (phone was locked, or no update for 10 s) until a fresh one arrives
   // dimmed, not faded out: ink on paper stays 6.3:1; white on the green card is 3.8:1, AA only for its 44 pt number; the "Waiting…" line says why
   stale: { opacity: 0.7 },
@@ -488,8 +488,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.green,
   },
-  secondaryText: { fontSize: size.body, fontWeight: "600", color: color.green },
-  detail: { fontSize: size.label, color: color.muted },
+  secondaryText: { ...font.semibold, fontSize: size.body, color: color.green },
+  detail: { ...font.regular, fontSize: size.label, color: color.muted },
   center: { textAlign: "center" },
-  attribution: { fontSize: size.caption, color: color.muted, textAlign: "center" },
+  attribution: { ...font.regular, fontSize: size.caption, color: color.muted, textAlign: "center" },
 });

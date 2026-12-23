@@ -13,7 +13,7 @@ import { findPlace } from "@/sources/nominatim";
 import { fetchCourse, searchCourses } from "@/sources/overpass";
 import type { CourseHit } from "@/sources/osm";
 import { Chevron } from "@/Icons";
-import { color, radius, size } from "@/theme";
+import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 type Stage = "fetching" | "reading" | "saving";
@@ -253,16 +253,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.line,
     backgroundColor: color.card,
-    fontSize: size.body,
+    ...font.regular, fontSize: size.body,
     color: color.ink,
   },
   note: { backgroundColor: color.note, borderColor: color.noteBorder, borderWidth: 1, borderRadius: radius.card, padding: 12, gap: 10 },
-  body: { fontSize: size.body, color: color.ink },
-  muted: { fontSize: size.body, color: color.muted },
+  body: { ...font.regular, fontSize: size.body, color: color.ink },
+  muted: { ...font.regular, fontSize: size.body, color: color.muted },
   row: { paddingVertical: 10, gap: 8, borderBottomWidth: 1, borderBottomColor: color.line },
   rowTop: { flexDirection: "row", alignItems: "center", gap: 12 },
   rowText: { flex: 1, gap: 2 },
-  rowName: { fontSize: size.body, fontWeight: "600", color: color.ink },
+  rowName: { ...font.semibold, fontSize: size.body, color: color.ink },
   secondary: {
     flexDirection: "row",
     gap: 8,
@@ -275,9 +275,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.green,
   },
-  secondaryText: { fontSize: size.body, fontWeight: "600", color: color.green },
+  secondaryText: { ...font.semibold, fontSize: size.body, color: color.green },
   start: { alignSelf: "flex-start" },
   track: { height: 6, borderRadius: 3, backgroundColor: color.line, overflow: "hidden", marginBottom: 4 },
   bar: { height: 6, backgroundColor: color.green },
-  attribution: { fontSize: size.caption, color: color.muted },
+  attribution: { ...font.regular, fontSize: size.caption, color: color.muted },
 });

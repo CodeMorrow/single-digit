@@ -31,7 +31,7 @@ export default function Course() {
       {
         title: `Remove ${course?.name ?? "this course"} from this phone?`,
         message:
-          "The map and yardages for this course are deleted. Rounds played here stay. You can save it again from Search when you have signal.",
+          "The map and yardages for this course are deleted. Rounds played here stay. You can save it again from Find a course when you have signal.",
         options: ["Remove from phone", "Keep it"],
         cancelButtonIndex: 1,
       },

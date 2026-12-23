@@ -3,15 +3,18 @@ import { ActionSheetIOS, Alert, Linking, Pressable, ScrollView, Share, StyleShee
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
-import { useClubs, useCourse, useRound, useShots } from "@/data/hooks";
+import { useCourse, useRound } from "@/data/hooks";
 import { deleteRound, endRound, setPin } from "@/data/rounds";
 import { holeStrokesText, roundStrokes } from "@/golf/roundStrokes";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
 import { useHole } from "@/round/useHole";
+import { useMark } from "@/round/useMark";
 import { useRoundLog } from "@/round/useRoundLog";
-import { clubShown, type FcbPin, hazardLabel, hazardText, hazardsInPlay, heightsFt, playsLikeShown, roundYards } from "@/round/yards";
+import { type FcbPin, hazardLabel, hazardText, hazardsInPlay, roundYards } from "@/round/yards";
 import { Chevron, Close } from "@/Icons";
+import { MarkStrip } from "@/MarkStrip";
+import { saveFailedAlert } from "@/saveFailedAlert";
 import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
@@ -32,9 +35,6 @@ export default function Round() {
   const { data: round, error: roundError } = useRound(id);
   const { data: course, error: courseError } = useCourse(round?.course_ref_id ?? "");
   const gps = useFix();
-  const { data: clubs, error: clubsError } = useClubs();
-  const { data: shots, error: shotsError } = useShots();
-  useAnnounce(clubsError || shotsError ? "Your clubs couldn't be read. Yards still work." : undefined);
   const [logError, setLogError] = useState<string>();
   useAnnounce(logError ? "The GPS track couldn't be written. Yards still work." : undefined);
   const log = useMemo(() => fixLog(id), [id]);
@@ -69,10 +69,9 @@ export default function Round() {
     () => (inPlay && course && green && gps.fix ? hazardsInPlay(gps.fix.at, green, pin, course.features)[0] : undefined),
     [inPlay, course, green, gps.fix, pin],
   );
-  // heights at you and the pin for the fix log, and the plays-like card from them
-  const grid = hole && course?.heights.get(hole.id);
-  const heights = useMemo(() => gps.fix && heightsFt(gps.fix.at, green, pin, grid), [gps.fix, green, pin, grid]);
-  const playsLike = yards && heights ? playsLikeShown(yards, heights) : undefined;
+  const marking = useMark({ round, course, hole, holeNo, green, pin, gps, yards });
+  const { heights, playsLike, club } = marking;
+  useAnnounce(marking.error ? "Your clubs couldn't be read. Yards still work." : undefined);
   const { goTo } = useRoundLog({
     db,
     round,
@@ -173,6 +172,7 @@ export default function Round() {
   };
 
   const openMap = () => router.push({ pathname: "/round/[id]/map", params: { id: round.id } });
+  const onGreen = yards?.kind === "yards" && yards.onGreen;
   const first = holes[0]?.index;
   const last = holes[holes.length - 1]?.index;
   const note = !gps.allowed
@@ -189,8 +189,6 @@ export default function Round() {
               : "Precise Location is off, so yards are rough. Turn it on in Settings › Single Digit › Location."
             : null;
   const stale = yards?.kind === "yards" && yards.stale;
-  // waits for the shots too, so a typed number never flashes up before the measured one
-  const club = yards && clubs && shots ? clubShown(yards, playsLike, clubs, shots) : null;
   const swing = club && club.swing !== "full" ? `${club.swing} swing` : undefined;
   const cardLabel = [
     playsLike && `Plays like ${playsLike.yd} yards, ${playsLike.text}`,
@@ -354,10 +352,13 @@ export default function Round() {
         ) : yards?.kind === "noFix" && gps.allowed !== false ? (
           <Text style={styles.sub}>Finding you…</Text>
         ) : null}
+        {hole ? (
+          <MarkStrip marking={marking} />
+        ) : null}
       </ScrollView>
 
       <View style={styles.footer}>
-        {clubsError || shotsError ? <Text style={styles.sub}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
+        {marking.error ? <Text style={styles.sub}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
         {logError ? (
           <>
             <Text style={styles.sub}>The GPS track couldn&apos;t be written. Yards still work.</Text>
@@ -366,18 +367,31 @@ export default function Round() {
             </Text>
           </>
         ) : null}
+        {hole && marking.blocked ? <Text style={styles.sub}>{marking.blocked}</Text> : null}
         <View style={styles.footerRow}>
           <Pressable style={[styles.secondary, styles.tall]} onPress={openMap} accessibilityRole="button">
             <Text style={styles.secondaryText}>Map</Text>
           </Pressable>
+          {/* fixed places, so GPS jitter at the green's edge can't swap them under a thumb; only the fill moves */}
           {hole ? (
-            <Pressable
-              style={[styles.primary, styles.grow]}
-              onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
-              accessibilityRole="button"
-            >
-              <Text style={styles.primaryText}>Hole done</Text>
-            </Pressable>
+            <>
+              <Pressable
+                style={[onGreen ? [styles.secondary, styles.tall] : [styles.primary, styles.grow], marking.blocked && styles.disabled]}
+                onPress={marking.mark}
+                disabled={!!marking.blocked}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !!marking.blocked }}
+              >
+                <Text style={onGreen ? styles.secondaryText : styles.primaryText}>Mark ball</Text>
+              </Pressable>
+              <Pressable
+                style={onGreen ? [styles.primary, styles.grow] : [styles.secondary, styles.tall]}
+                onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
+                accessibilityRole="button"
+              >
+                <Text style={onGreen ? styles.primaryText : styles.secondaryText}>Hole done</Text>
+              </Pressable>
+            </>
           ) : null}
         </View>
         <View style={styles.footerRow}>
@@ -432,9 +446,6 @@ function Arrow({
     </Pressable>
   );
 }
-
-const saveFailedAlert = (e: Error) =>
-  Alert.alert("That couldn't be saved", `Try again. If it keeps failing, close the app and open it again.\n\n${e.message}`);
 
 function Message({ text, detail, back, onEnd }: { text: string; detail?: string; back?: boolean; onEnd?: () => void }) {
   return (

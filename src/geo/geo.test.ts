@@ -2,6 +2,7 @@ import {
   bearing,
   centroid,
   distanceM,
+  lieAt,
   distanceToLineM,
   distanceYd,
   greenEnd,
@@ -225,4 +226,13 @@ describe('lines', () => {
     expect(shareInside([at(0, 50), at(0, 150)], [box])).toBeCloseTo(0.5, 1);
     expect(shareInside([at(100, 0), at(100, 100)], [box])).toBe(0);
   });
+});
+
+test('lieAt: green, then bunker, then fairway, else rough', () => {
+  const square = (id: string, x: number, s: number): Feature => ({ id, poly: [[[x, 0], [x + s, 0], [x + s, s], [x, s]]] });
+  const course = { greens: [square('g', 0, 1)], bunkers: [square('b', 0, 2)], fairways: [square('f', 0, 3)] };
+  expect(lieAt([0.5, 0.5], course)).toBe('green');
+  expect(lieAt([1.5, 0.5], course)).toBe('bunker');
+  expect(lieAt([2.5, 0.5], course)).toBe('fairway');
+  expect(lieAt([4, 0.5], course)).toBe('rough');
 });

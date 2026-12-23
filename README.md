@@ -2,7 +2,7 @@
 
 An offline-first golf caddie for iPhone, built with Expo. Front, center and back yards from your phone's GPS, plays-like distances, a fast scorecard, range logging and on-phone swing checks. Everything stays on the phone, and the course data is free and open: OpenStreetMap for hole maps, USGS for US elevation.
 
-Status: in progress (search a course, save it for offline, tee off, live front/center/back yards, hole map with tap-to-measure and pin, hazards, plays-like yards from US elevation, handicap index and drive distance settings, tee sets, tee choice with strokes for the day).
+Status: in progress (search a course, save it for offline, tee off, live front/center/back yards, hole map with tap-to-measure and pin, hazards, plays-like yards from US elevation, handicap index and drive distance settings, tee sets, tee choice with strokes for the day, net and Stableford scoring).
 
 ## Run it
 

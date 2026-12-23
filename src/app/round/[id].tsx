@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCourse, useRound } from "@/data/hooks";
 import { deleteRound, endRound, setPin } from "@/data/rounds";
+import { holeStrokesText, roundStrokes } from "@/golf/roundStrokes";
 import { fixLog, fixLogFile } from "@/round/fixLog";
 import { useFix } from "@/round/useFix";
 import { useHole } from "@/round/useHole";
@@ -38,6 +39,16 @@ export default function Round() {
   const { holes, hole, holeNo, green, pin } = useHole(round, course);
   // par from the tee-off snapshot (round.pars, in play order), not the course as saved now
   const par = hole && round?.pars ? (JSON.parse(round.pars) as (number | null)[])[holes.indexOf(hole)] : undefined;
+  const card = hole && round ? roundStrokes(round) : undefined;
+  const strokeIndex = card?.indexes[holes.indexOf(hole!)];
+  const strokes = card?.strokes?.[holes.indexOf(hole!)];
+  // the course name makes way for the stroke index, so the line isn't cut off
+  const subtitle = [
+    par && `Par ${par}`,
+    strokeIndex && `index ${strokeIndex}`,
+    strokes !== undefined && holeStrokesText(strokes),
+    !strokeIndex && course?.name,
+  ];
   const yards = course
     ? roundYards({
         fix: gps.fix,
@@ -213,7 +224,7 @@ export default function Round() {
             accessibilityHint="Opens the hole picker"
           >
             <Text style={styles.title}>{holes.length ? `Hole ${holeNo}` : "Not mapped"}</Text>
-            <Text style={styles.sub} numberOfLines={1}>{[par && `Par ${par}`, course.name].filter(Boolean).join(" · ")}</Text>
+            <Text style={styles.sub} numberOfLines={1}>{subtitle.filter(Boolean).join(" · ")}</Text>
           </Pressable>
           <Arrow
             label="Next hole"

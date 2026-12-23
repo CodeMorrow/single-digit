@@ -8,6 +8,7 @@ import { withPlaceholderHoles } from "../sources/osm";
 import { getRound, playingRound } from "./rounds";
 import { pastRounds, roundHoles } from "./scores";
 import { getSettings } from "./settings";
+import { teeSets } from "./teeSets";
 
 // Query on mount, and again when the data layer says one of these tables changed.
 function useLive<T>(load: (db: Db) => Promise<T>, tables: readonly Table[]): { data?: T; error?: Error } {
@@ -77,6 +78,13 @@ export function useRound(id: string) {
 const SETTING_TABLES = ["setting"] as const;
 
 export const useSettings = () => useLive(getSettings, SETTING_TABLES);
+
+const TEE_TABLES = ["tee_set"] as const;
+
+export function useTeeSets(courseRefId: string) {
+  const load = useCallback((db: Db) => teeSets(db, courseRefId), [courseRefId]);
+  return useLive(load, TEE_TABLES);
+}
 
 const SCORE_TABLES = ["round", "hole_score"] as const;
 

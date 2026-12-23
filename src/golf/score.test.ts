@@ -84,3 +84,10 @@ test('putts add up over the scored holes that have them, zero included', () => {
   const holes = [hole(4, 4, { putts: 2 }), hole(3, 4, { putts: 0 }), hole(4), hole(null, 4, { putts: 2 })];
   expect(putting(holes)).toEqual({ putts: 2, holes: 2 });
 });
+
+test('a null putts or fairway, as the database returns them, counts as not picked', () => {
+  const holes = [hole(4, 4, { putts: null, fairway: null })];
+  expect(greens(holes)).toEqual({ hit: 0, of: 0 });
+  expect(putting(holes)).toEqual({ putts: 0, holes: 0 });
+  expect(fairways(holes)).toEqual({ hit: 0, of: 0 });
+});

@@ -49,7 +49,7 @@ export default function Course() {
   if (error)
     return (
       <View style={styles.pad}>
-        <Text style={styles.body}>This course couldn&apos;t be read. Go back and open it again; if it still fails, remove it from the phone and save it again from Search.</Text>
+        <Text style={styles.body}>This course couldn&apos;t be read. Go back and open it again; if it still fails, remove it from the phone and save it again from Find a course.</Text>
         <Text selectable style={styles.detail}>
           {error.message}
         </Text>

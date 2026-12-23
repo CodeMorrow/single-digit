@@ -87,7 +87,7 @@ export default function Round() {
   if (course === null)
     return (
       <Message
-        text="This course isn't on the phone any more, so this round has no yards. End it, or save the course again from Search."
+        text="This course isn't on the phone any more, so this round has no yards. End it, or save the course again from Find a course."
         back
         onEnd={() => endRound(db, round.id).then(() => router.dismissTo("/"), saveFailedAlert)}
       />
@@ -284,7 +284,7 @@ export default function Round() {
                     accessibilityLabel={`${label.toLowerCase()} ${value} yards${stale ? ", waiting for a fresh fix" : ""}`}
                   >
                     <Text style={[styles.colLabel, selected && styles.onGreenFill]}>{label}</Text>
-                    {/* one line, shrunk to the column: three digits at 64 pt are wider than a third of a phone */}
+                    {/* one line, shrunk to the column: three digits at 68 pt are wider than a third of a phone */}
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit

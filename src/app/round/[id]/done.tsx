@@ -3,13 +3,14 @@ import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Text, View } 
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
-import { useCourse, useRound, useRoundHoles } from "@/data/hooks";
+import { useCourse, useRound, useRoundHoles, useShots } from "@/data/hooks";
 import { endRound, setHole } from "@/data/rounds";
 import { type RoundHole, saveScore } from "@/data/scores";
 import { roundStrokes } from "@/golf/roundStrokes";
 import { type Fairway, scoreName } from "@/golf/score";
 import { fixLog } from "@/round/fixLog";
 import { afterSave, openingHole } from "@/round/holeDone";
+import { holeMarks, shotLines } from "@/round/mark";
 import { useHole } from "@/round/useHole";
 import { Chevron } from "@/Icons";
 import { showScorecard } from "@/showScorecard";
@@ -200,6 +201,8 @@ function Form({
             <Text style={styles.link}>{extras}</Text>
           </Pressable>
         )}
+
+        <MarkedShots roundId={roundId} hole={hole} />
       </ScrollView>
 
       <View style={styles.footer}>
@@ -231,6 +234,33 @@ function Step({ label, sign, disabled, onPress }: { label: string; sign: string;
     >
       <Text style={styles.stepSign} allowFontScaling={false}>{sign}</Text>
     </Pressable>
+  );
+}
+
+// What was marked on this hole; nothing when nothing was.
+function MarkedShots({ roundId, hole }: { roundId: string; hole: number }) {
+  const { data: shots, error } = useShots();
+  if (error) return <Text style={styles.sub}>Your marked shots couldn&apos;t be read. Nothing was deleted.</Text>;
+  const lines = shotLines(holeMarks(shots ?? [], roundId, hole));
+  if (!lines.length) return null;
+  return (
+    <View>
+      <Text style={styles.groupTitle} accessibilityRole="header">Marked shots</Text>
+      {lines.map((line, i) => (
+        <View
+          key={line.id}
+          style={[styles.shot, i > 0 && styles.shotRule]}
+          accessible
+          accessibilityLabel={[line.club, line.yd !== null && `${line.yd} yards`, line.where].filter(Boolean).join(", ")}
+        >
+          <Text style={styles.shotClub}>{line.club}</Text>
+          <Text style={styles.shotWhere}>
+            {line.yd !== null ? <Text style={styles.shotYd}>{line.yd} yd · </Text> : null}
+            {line.where}
+          </Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -307,6 +337,11 @@ const styles = StyleSheet.create({
   stepSign: { ...font.regular, fontSize: 32, color: color.green },
   disabled: { opacity: 0.45 },
   secondary: { minHeight: 52, padding: 8, borderRadius: radius.card, borderWidth: 1, borderColor: color.green, alignItems: "center", justifyContent: "center" },
+  shot: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8, paddingVertical: 8 },
+  shotRule: { borderTopWidth: 1, borderTopColor: color.line },
+  shotClub: { ...font.regular, fontSize: size.body, color: color.ink },
+  shotWhere: { ...font.regular, fontSize: size.body, color: color.muted },
+  shotYd: { ...font.bold, color: color.ink },
   group: { gap: 8 },
   groupTitle: { ...font.bold, fontSize: size.body, color: color.ink },
   chips: { flexDirection: "row", gap: 6 },

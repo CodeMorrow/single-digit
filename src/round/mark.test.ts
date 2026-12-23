@@ -1,4 +1,4 @@
-import { holeMarks, type HoleShot, markBlocked, markStrip, oneAtATime, TAP_GUARD_MS } from './mark';
+import { holeMarks, type HoleShot, markBlocked, markStrip, oneAtATime, shotLines, TAP_GUARD_MS } from './mark';
 import type { Fix } from './yards';
 
 const fix = (accuracyM: number | null = 5, time = 1000): Fix => ({ at: [-96, 41], accuracyM, time });
@@ -38,6 +38,21 @@ test('the strip shows the shot just measured; Undo and the lie go to the newest 
 test("a hole's marks are this round's and this hole's", () => {
   const all = [mark('a', null, null), { ...mark('b', null, null), holeIndex: 2 }, { ...mark('c', null, null), roundId: 'x' }];
   expect(holeMarks(all, 'r', 1).map((s) => s.id)).toEqual(['a']);
+});
+
+test('Hole done lists each mark with its yards and where the ball went', () => {
+  const lie = (m: HoleShot, to: HoleShot['lie']) => ({ ...m, lie: to });
+  const hole = [mark('a', 'Driver', 247), lie(mark('b', '56°', 40, 'knee'), 'fairway'), lie(mark('c', null, 12), 'bunker'), lie(mark('d', null, null), 'green')];
+  expect(shotLines(hole)).toEqual([
+    { id: 'a', club: 'Driver', yd: 247, where: 'to fairway' },
+    { id: 'b', club: '56°, knee swing', yd: 40, where: 'to sand' },
+    { id: 'c', club: 'No club', yd: 12, where: 'to green' },
+  ]);
+  // a mark on the green with another after it is listed
+  expect(shotLines([lie(mark('a', null, 3), 'green'), lie(mark('b', null, null), 'green')])).toHaveLength(1);
+  // off the green, a last mark is a shot still to be measured
+  expect(shotLines([mark('a', '7-iron', null)])).toEqual([{ id: 'a', club: '7-iron', yd: null, where: 'no distance' }]);
+  expect(shotLines([])).toEqual([]);
 });
 
 test('a double tap writes once, also after a failed write', async () => {

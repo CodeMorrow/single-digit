@@ -1,11 +1,11 @@
 // World Handicap System math (Rules of Handicapping) for 18-hole rounds, plus the tee suggestion. Pure; no React Native imports.
 
-// Rounds halves upward (also for minus numbers), ignoring float noise like 9.4999999999.
-const round = (n: number, places = 0) => Math.round(Number((n * 10 ** places).toFixed(6))) / 10 ** places;
+// Rounds halves upward (also for minus numbers), ignoring float noise like 9.4999999999; `+ 0` turns -0 into 0.
+const round = (n: number, places = 0) => Math.round(Number((n * 10 ** places).toFixed(6))) / 10 ** places + 0;
 
-/** Minus for a plus handicap. `+ 0` turns -0 into 0. */
+/** Minus for a plus handicap. */
 export const courseHandicap = (index: number, slope: number, rating: number, par: number) =>
-  round((index * slope) / 113 + (rating - par)) + 0;
+  round((index * slope) / 113 + (rating - par));
 
 /** Net needs the 18 stroke indexes to be 1…18, each once. */
 export function validStrokeIndexes(indexes: (number | null)[]): boolean {

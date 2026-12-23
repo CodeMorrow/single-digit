@@ -49,7 +49,7 @@ test('differential caps each hole and rounds to one decimal', () => {
   expect(differential(round18(5, 0), 71.4, 128)).toBe(16.4); // 113 / 128 × 18.6
   expect(differential(round18(12, 1), 72, 113)).toBe(54); // par + 2 + 1
   expect(differential(round18(12, null), 72, 113)).toBe(90); // par + 5
-  expect(differential(round18(4, -1), 72, 113)).toBe(-18 + 18); // under the cap of par + 1
+  expect(differential(round18(12, -1), 72, 113)).toBe(18); // plus handicap: the cap is par + 1
   expect(differential(round18(3, 0), 72.25, 113)).toBe(-18.2); // minus halves go up
 });
 
@@ -71,6 +71,8 @@ test.each([
 
 test('estimate needs 3, uses the latest 20 and rounds to one decimal', () => {
   expect(estimateIndex([5, 6])).toBeNull();
+  expect(estimateIndex([1.9, 2, 2.1])).toBe(0);
+  expect(estimateIndex([1.95, 3, 4])).toBe(0); // not -0
   expect(estimateIndex([...Array(20).fill(10), 0])).toBe(10);
   expect(estimateIndex([10.1, 10.2, 30, 30, 30, 30, 30])).toBe(10.2);
 });

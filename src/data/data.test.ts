@@ -821,3 +821,10 @@ test("tee off keeps every par typed on the tee when the map has fewer holes", as
   const id = await teeOff(db, courseId, [], await saveTeeSet(db, courseId, blue));
   expect(JSON.parse((await getRound(db, id))!.pars!)).toEqual([4, null, 3]);
 });
+
+test("a round with no tee still copies the index, a scratch 0 included", async () => {
+  const { db, courseId } = await setup();
+  await setSetting(db, "handicapIndex", 0);
+  const id = await teeOff(db, courseId, [4]);
+  expect(await getRound(db, id)).toMatchObject({ handicap_index: 0, tee_set_name: null, stroke_indexes: null });
+});

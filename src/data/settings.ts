@@ -1,3 +1,4 @@
+import { parseIndex } from "../golf/indexText";
 import { type Db, emitChange, now } from "./db";
 
 /** `handicapIndex` is the golfer's GHIN index, minus for a plus handicap. */
@@ -9,7 +10,33 @@ const LIMITS = {
   driveYd: (n: number) => Number.isInteger(n) && n >= 50 && n <= 450,
 };
 
-export const fitsSetting = (key: keyof Settings, value: number) => LIMITS[key](value);
+/** What the typed index would save: null = none; undefined = not an index, so nothing is written. */
+export function typedIndex(text: string): number | null | undefined {
+  const value = parseIndex(text);
+  return typeof value === "number" && !LIMITS.handicapIndex(value) ? undefined : value;
+}
+
+/** Saves what's in the index field when it differs from what's stored. A failed write is tried again next time. */
+export function indexSaver(db: Db, stored: number | null, onError: (e: Error) => void) {
+  return (text: string): Promise<void> => {
+    const value = typedIndex(text);
+    if (value === undefined || value === stored) return Promise.resolve();
+    const before = stored;
+    stored = value;
+    return setSetting(db, "handicapIndex", value).catch((e: Error) => {
+      if (stored === value) stored = before;
+      onError(e);
+    });
+  };
+}
+
+const DRIVE = { first: 235, min: 100, max: 350 };
+
+/** The stepper's next drive distance; the first press of either button starts at 235. */
+export const steppedDrive = (yd: number | null, by: number) =>
+  yd === null ? DRIVE.first : Math.min(DRIVE.max, Math.max(DRIVE.min, yd + by));
+
+export const atDriveEnd = (yd: number | null, by: number) => yd !== null && steppedDrive(yd, by) === yd;
 
 /** null clears the setting. */
 export async function setSetting(db: Db, key: keyof Settings, value: number | null): Promise<void> {

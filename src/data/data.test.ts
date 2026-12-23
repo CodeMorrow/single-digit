@@ -11,7 +11,7 @@ import { fixLog } from "../round/fixLog";
 import { pastRounds, roundHoles, saveScore } from "./scores";
 import { totals } from "../golf/score";
 import { saveTeeSet, type TeeSetEntry, teeSets } from "./teeSets";
-import { getSettings, setSetting } from "./settings";
+import { atDriveEnd, getSettings, indexSaver, setSetting, steppedDrive } from "./settings";
 import { deleteRound, endRound, getRound, OLD_ROUND_MS, playingRound, roundIsOld, setHole, setPin, teeOff } from "./rounds";
 
 // Fake documents folder: the file names that exist.
@@ -827,4 +827,37 @@ test("a round with no tee still copies the index, a scratch 0 included", async (
   await setSetting(db, "handicapIndex", 0);
   const id = await teeOff(db, courseId, [4]);
   expect(await getRound(db, id)).toMatchObject({ handicap_index: 0, tee_set_name: null, stroke_indexes: null });
+});
+
+test("the index field saves what changed, skips bad text, and retries a failed write", async () => {
+  const { db } = await setup();
+  let fail = false;
+  let writes = 0;
+  const flaky = {
+    ...db,
+    runAsync: async (sql: string, ...p: string[]) => {
+      writes++;
+      if (fail) throw new Error("locked");
+      return db.runAsync(sql, ...p);
+    },
+  } as Db;
+  const errors: string[] = [];
+  const save = indexSaver(flaky, null, (e) => errors.push(e.message));
+  for (const text of ["", "+", "55", "+11"]) await save(text);
+  expect(writes).toBe(0);
+  await save("8.4");
+  await save("8.4");
+  expect(writes).toBe(1);
+  fail = true;
+  await save("9");
+  fail = false;
+  await save("9");
+  expect([errors, (await getSettings(db)).handicapIndex]).toEqual([["locked"], 9]);
+  await save("");
+  expect((await getSettings(db)).handicapIndex).toBeNull();
+});
+
+test("the drive stepper starts at 235 and stops at 100 and 350", () => {
+  expect([steppedDrive(null, -5), steppedDrive(235, 5), steppedDrive(100, -5), steppedDrive(350, 5)]).toEqual([235, 240, 100, 350]);
+  expect([atDriveEnd(null, -5), atDriveEnd(100, -5), atDriveEnd(100, 5), atDriveEnd(350, 5)]).toEqual([false, true, false, true]);
 });

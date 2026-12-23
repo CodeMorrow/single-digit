@@ -74,7 +74,7 @@ function IndexPill() {
   const text = index === null ? "–" : indexText(index);
   return (
     <Link href="/settings" asChild>
-      <Pressable style={styles.pill} accessibilityRole="button" accessibilityLabel={`${index === null ? "No index set" : `Index ${text}`}. Settings`}>
+      <Pressable style={styles.pill} accessibilityRole="button" accessibilityLabel={index !== null ? `Index ${text}. Settings` : data ? "No index set. Settings" : "Settings"}>
         <Text style={styles.muted}>
           Index <Text style={styles.pillValue}>{text}</Text>
         </Text>

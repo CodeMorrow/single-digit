@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { useSettings } from "@/data/hooks";
-import { fitsSetting, setSetting, type Settings } from "@/data/settings";
-import { indexText, parseIndex } from "@/golf/indexText";
+import { atDriveEnd, indexSaver, setSetting, type Settings, steppedDrive, typedIndex } from "@/data/settings";
+import { indexText } from "@/golf/indexText";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
-
-const DRIVE = { first: 235, min: 100, max: 350, step: 5 };
 
 const failed = (e: Error) => Alert.alert("That couldn't be saved", `Try again. If it keeps failing, close the app and open it again.\n\n${e.message}`);
 
@@ -31,28 +29,30 @@ function Form({ saved }: { saved: Settings }) {
   const db = useSQLiteContext();
   const [text, setText] = useState(saved.handicapIndex === null ? "" : indexText(saved.handicapIndex));
   const [drive, setDrive] = useState(saved.driveYd);
+  const [editing, setEditing] = useState(false);
   const typed = useRef(text);
-  const stored = useRef(saved.handicapIndex);
+  const [save] = useState(() => indexSaver(db, saved.handicapIndex, failed));
 
-  // The index is saved when the field is left, not per keystroke, so "5" isn't kept on the way to "55".
-  const saveIndex = useCallback(() => {
-    const value = parseIndex(typed.current);
-    if (value === undefined || value === stored.current || (value !== null && !fitsSetting("handicapIndex", value))) return;
-    stored.current = value;
-    setSetting(db, "handicapIndex", value).catch(failed);
-  }, [db]);
-  // Going back with the keyboard up may not end editing first.
-  useEffect(() => saveIndex, [saveIndex]);
+  // The index is saved when the field is left, not per keystroke, so "5" isn't kept on the way to "55". Going back
+  // or leaving the app with the keyboard up may not end editing first.
+  const saveIndex = useCallback(() => void save(typed.current), [save]);
+  useEffect(() => {
+    const app = AppState.addEventListener("change", (s) => s !== "active" && saveIndex());
+    return () => {
+      app.remove();
+      saveIndex();
+    };
+  }, [saveIndex]);
 
-  const value = parseIndex(text);
-  const bad = text.trim() !== "+" && (value === undefined || (value !== null && !fitsSetting("handicapIndex", value)));
-  const problem = bad ? "Not saved. Type it like 8.4, or +2.1 for a plus handicap. The most is 54.0." : null;
+  // a lone "+" is only half typed while the field is in use
+  const bad = typedIndex(text) === undefined && !(editing && text.trim() === "+");
+  const problem = bad ? "Not saved. Type it like 8.4, or +2.1 for a plus handicap. From +10.0 to 54.0." : null;
   useAnnounce(problem);
-  useAnnounce(drive === null ? null : `${drive} yards`);
 
   const changeDrive = (by: number) => {
-    const next = drive === null ? DRIVE.first : Math.min(DRIVE.max, Math.max(DRIVE.min, drive + by));
+    const next = steppedDrive(drive, by);
     setDrive(next);
+    AccessibilityInfo.announceForAccessibility(`${next} yards`);
     setSetting(db, "driveYd", next).catch(failed);
   };
 
@@ -68,7 +68,11 @@ function Form({ saved }: { saved: Settings }) {
               typed.current = t;
               setText(t);
             }}
-            onEndEditing={saveIndex}
+            onFocus={() => setEditing(true)}
+            onEndEditing={() => {
+              setEditing(false);
+              saveIndex();
+            }}
             keyboardType="numbers-and-punctuation"
             returnKeyType="done"
             autoCorrect={false}
@@ -83,11 +87,11 @@ function Form({ saved }: { saved: Settings }) {
         <View style={styles.card}>
           <Text style={styles.heading}>How far your drives go</Text>
           <View style={styles.stepper}>
-            <Step label="Shorter by 5 yards" sign="−" disabled={drive !== null && drive <= DRIVE.min} onPress={() => changeDrive(-DRIVE.step)} />
+            <Step label="Shorter by 5 yards" sign="−" disabled={atDriveEnd(drive, -5)} onPress={() => changeDrive(-5)} />
             <Text style={styles.drive} maxFontSizeMultiplier={1.4} accessibilityLabel={drive === null ? "Not set" : `${drive} yards`}>
               {drive ?? "–"} <Text style={styles.unit}>yd</Text>
             </Text>
-            <Step label="Longer by 5 yards" sign="+" disabled={drive !== null && drive >= DRIVE.max} onPress={() => changeDrive(DRIVE.step)} />
+            <Step label="Longer by 5 yards" sign="+" disabled={atDriveEnd(drive, 5)} onPress={() => changeDrive(5)} />
           </View>
           <Text style={styles.note}>Carry plus roll. Picks the suggested tee.</Text>
         </View>

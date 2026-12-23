@@ -173,24 +173,6 @@ export default function Round() {
 
   const openMap = () => router.push({ pathname: "/round/[id]/map", params: { id: round.id } });
   const onGreen = yards?.kind === "yards" && yards.onGreen;
-  const openDone = () => router.push({ pathname: "/round/[id]/done", params: { id: round.id } });
-  const doneButton = (main: boolean) => (
-    <Pressable key="done" style={main ? [styles.primary, styles.grow] : [styles.secondary, styles.tall]} onPress={openDone} accessibilityRole="button">
-      <Text style={main ? styles.primaryText : styles.secondaryText}>Hole done</Text>
-    </Pressable>
-  );
-  const markButton = (main: boolean) => (
-    <Pressable
-      key="mark"
-      style={[main ? [styles.primary, styles.grow] : [styles.secondary, styles.tall], marking.blocked && styles.disabled]}
-      onPress={marking.mark}
-      disabled={!!marking.blocked}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!marking.blocked }}
-    >
-      <Text style={main ? styles.primaryText : styles.secondaryText}>Mark ball</Text>
-    </Pressable>
-  );
   const first = holes[0]?.index;
   const last = holes[holes.length - 1]?.index;
   const note = !gps.allowed
@@ -390,9 +372,26 @@ export default function Round() {
           <Pressable style={[styles.secondary, styles.tall]} onPress={openMap} accessibilityRole="button">
             <Text style={styles.secondaryText}>Map</Text>
           </Pressable>
+          {/* fixed places, so GPS jitter at the green's edge can't swap them under a thumb; only the fill moves */}
           {hole ? (
-            // on the green, finishing the hole is the likely next tap (RoundGreen board)
-            onGreen ? [doneButton(true), markButton(false)] : [markButton(true), doneButton(false)]
+            <>
+              <Pressable
+                style={[onGreen ? [styles.secondary, styles.tall] : [styles.primary, styles.grow], marking.blocked && styles.disabled]}
+                onPress={marking.mark}
+                disabled={!!marking.blocked}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !!marking.blocked }}
+              >
+                <Text style={onGreen ? styles.secondaryText : styles.primaryText}>Mark ball</Text>
+              </Pressable>
+              <Pressable
+                style={onGreen ? [styles.primary, styles.grow] : [styles.secondary, styles.tall]}
+                onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
+                accessibilityRole="button"
+              >
+                <Text style={onGreen ? styles.primaryText : styles.secondaryText}>Hole done</Text>
+              </Pressable>
+            </>
           ) : null}
         </View>
         <View style={styles.footerRow}>

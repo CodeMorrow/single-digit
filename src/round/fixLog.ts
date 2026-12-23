@@ -33,7 +33,7 @@ export function fixLog(roundId: string): (entry: object) => Promise<void> {
         if (!file.exists) file.create();
         size = file.size;
       }
-      if (size + bytes > FIX_LOG_CAP) throw new Error("The fix log is full (20 MB).");
+      if (size + bytes > FIX_LOG_CAP) throw new Error("The GPS track is full (20 MB).");
       await file.write(line, { append: true });
       sizes.set(roundId, size + bytes);
     });

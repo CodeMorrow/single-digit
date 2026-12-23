@@ -12,7 +12,8 @@ import { M_PER_YD, centroid, greenEnd, holeCamera, type LonLat, pinPoint, pointA
 import { useFix } from "@/round/useFix";
 import { useHole } from "@/round/useHole";
 import { hazardLabel, hazardText, hazardsInPlay, isTap, pointYards, roundYards } from "@/round/yards";
-import { color } from "@/theme";
+import { Chevron } from "@/Icons";
+import { color, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const RINGS_YD = [100, 50];
@@ -159,10 +160,11 @@ export default function HoleMap() {
       </MapView>
 
       <SafeAreaView style={styles.top} edges={["top"]} pointerEvents="box-none">
-        <Pressable style={styles.pill} onPress={() => router.back()} accessibilityRole="button">
-          <Text style={styles.pillText}>‹ Yardage</Text>
+        <Pressable style={[styles.pill, styles.back]} onPress={() => router.back()} accessibilityRole="button">
+          <Chevron back color={color.ink} />
+          <Text style={styles.pillText}>Yardage</Text>
         </Pressable>
-        {/* the one pill that may shrink, so ‹ Yardage and Move green always fit on a 375 pt phone */}
+        {/* the one pill that may shrink, so Yardage and Move green always fit on a 375 pt phone */}
         <View style={[styles.pill, styles.shrink]} accessible accessibilityLabel={`Hole ${holeNo}${toPin !== undefined ? `, ${toPin} yards to the pin` : ""}`}>
           <Text style={styles.pillText} numberOfLines={1}>
             Hole {holeNo}
@@ -227,15 +229,16 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 14,
     marginTop: 8,
-    borderRadius: 22,
+    borderRadius: radius.pill,
     justifyContent: "center",
     backgroundColor: color.card,
   },
+  back: { flexDirection: "row", alignItems: "center", gap: 6 },
   pillOn: { borderWidth: 2, borderColor: color.green },
   shrink: { flexShrink: 1 },
-  pillText: { fontSize: 15, fontWeight: "600", color: color.ink },
-  ringLabel: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: color.mapLabel },
-  ringText: { fontSize: 12, fontWeight: "700", color: color.onMap },
+  pillText: { fontSize: size.body, fontWeight: "600", color: color.ink },
+  ringLabel: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.small, backgroundColor: color.mapLabel },
+  ringText: { fontSize: size.label, fontWeight: "700", color: color.onMap },
   panel: {
     position: "absolute",
     left: 0,
@@ -248,13 +251,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
-  note: { fontSize: 15, color: color.ink },
+  note: { fontSize: size.body, color: color.ink },
   hit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: color.onMap, backgroundColor: color.flag },
-  measured: { fontSize: 20, fontWeight: "700", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
-  hint: { fontSize: 15, color: color.ink, textAlign: "center" },
+  measured: { fontSize: size.heading, fontWeight: "700", color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },
+  hint: { fontSize: size.body, color: color.ink, textAlign: "center" },
   gone: { padding: 20, gap: 14, backgroundColor: color.paper },
-  link: { fontSize: 15, fontWeight: "600", color: color.green },
-  body: { fontSize: 15, color: color.ink, textAlign: "center" },
-  attribution: { fontSize: 11, color: color.muted, textAlign: "center", paddingBottom: 4 },
+  link: { fontSize: size.body, fontWeight: "600", color: color.green },
+  body: { fontSize: size.body, color: color.ink, textAlign: "center" },
+  attribution: { fontSize: size.caption, color: color.muted, textAlign: "center", paddingBottom: 4 },
 });

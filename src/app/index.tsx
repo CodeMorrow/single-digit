@@ -5,7 +5,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { usePlayingRound, useSavedCourses } from "@/data/hooks";
 import { endRound, type PlayingRound, roundIsOld } from "@/data/rounds";
-import { color } from "@/theme";
+import { Chevron } from "@/Icons";
+import { color, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -21,7 +22,7 @@ export default function Play() {
       {playing ? <ResumeCard round={playing} /> : null}
       <Link href="/search" asChild>
         <Pressable style={styles.search} accessibilityRole="button">
-          <Text style={styles.searchText}>Search courses</Text>
+          <Text style={styles.searchText}>Find a course</Text>
         </Pressable>
       </Link>
       <Text style={styles.heading}>Saved on this phone</Text>
@@ -43,7 +44,10 @@ export default function Play() {
           <Link href={{ pathname: "/course/[id]", params: { id: item.id } }} asChild>
             <Pressable style={styles.row} accessibilityRole="button" accessibilityLabel={`${item.name}, saved, ${mb(item.bytes)}`}>
               <Text style={styles.rowName}>{item.name}</Text>
-              <Text style={styles.muted}>Saved · {mb(item.bytes)} ›</Text>
+              <View style={styles.trail}>
+                <Text style={styles.muted}>Saved · {mb(item.bytes)}</Text>
+                <Chevron color={color.muted} />
+              </View>
             </Pressable>
           </Link>
         )}
@@ -67,7 +71,10 @@ function ResumeCard({ round }: { round: PlayingRound }) {
     <Link href={{ pathname: "/round/[id]", params: { id: round.id } }} asChild>
       <Pressable style={styles.resume} accessibilityRole="button">
         <Text style={styles.resumeText}>Resume on hole {round.current_hole}</Text>
-        <Text style={styles.resumeSub}>{round.course_name} ›</Text>
+        <View style={styles.trail}>
+          <Text style={[styles.resumeSub, styles.shrink]}>{round.course_name}</Text>
+          <Chevron color={color.onGreen} />
+        </View>
       </Pressable>
     </Link>
   );
@@ -96,36 +103,36 @@ const styles = StyleSheet.create({
     backgroundColor: color.card,
     borderColor: color.line,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: radius.card,
     padding: 14,
     gap: 10,
   },
   primary: {
     minHeight: 52,
-    borderRadius: 14,
+    borderRadius: radius.card,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: color.ink,
   },
-  resume: { minHeight: 60, borderRadius: 14, padding: 14, justifyContent: "center", backgroundColor: color.green },
-  primaryText: { fontSize: 17, fontWeight: "700", color: color.onInk },
-  resumeText: { fontSize: 17, fontWeight: "700", color: color.onGreen },
-  resumeSub: { fontSize: 14, color: color.onGreen },
+  resume: { minHeight: 60, borderRadius: radius.card, padding: 14, justifyContent: "center", backgroundColor: color.green },
+  primaryText: { fontSize: size.button, fontWeight: "700", color: color.onInk },
+  resumeText: { fontSize: size.button, fontWeight: "700", color: color.onGreen },
+  resumeSub: { fontSize: size.body, color: color.onGreen },
   screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20, gap: 14 },
-  title: { fontSize: 28, fontWeight: "700", color: color.ink, marginTop: 8 },
+  title: { fontSize: size.title, fontWeight: "700", color: color.ink, marginTop: 8 },
   search: {
     minHeight: 48,
     justifyContent: "center",
     paddingHorizontal: 14,
-    borderRadius: 12,
+    borderRadius: radius.card,
     borderWidth: 1,
     borderColor: color.line,
     backgroundColor: color.card,
   },
-  searchText: { fontSize: 15, color: color.muted },
-  heading: { fontSize: 15, fontWeight: "700", color: color.ink },
-  muted: { fontSize: 14, color: color.muted },
-  detail: { fontSize: 12, color: color.muted },
+  searchText: { fontSize: size.body, color: color.muted },
+  heading: { fontSize: size.body, fontWeight: "700", color: color.ink },
+  muted: { fontSize: size.body, color: color.muted },
+  detail: { fontSize: size.label, color: color.muted },
   row: {
     minHeight: 52,
     flexDirection: "row",
@@ -134,5 +141,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  rowName: { fontSize: 15, fontWeight: "600", color: color.ink, flexShrink: 1 },
+  trail: { flexDirection: "row", alignItems: "center", gap: 8 },
+  shrink: { flexShrink: 1 },
+  rowName: { fontSize: size.body, fontWeight: "600", color: color.ink, flexShrink: 1 },
 });

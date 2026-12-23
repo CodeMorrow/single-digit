@@ -22,6 +22,19 @@ export const holeMarks = <S extends Shot>(shots: S[], roundId: string | undefine
   shots.filter((s) => s.roundId === roundId && s.holeIndex === holeNo);
 
 /**
+ * Hole done's list for one hole's marks (oldest first): the club, the yards and where the ball went. The last mark has
+ * no yards, and is left out on the green, where it's only there to measure the approach.
+ */
+export const shotLines = (marks: HoleShot[]) =>
+  marks.flatMap((shot, i) => {
+    const to = marks[i + 1];
+    if (!to && shot.lie === "green") return [];
+    const club = shot.clubName === null ? "No club" : swingName(shot.clubName, shot.swing);
+    const where = to ? `to ${to.lie === "bunker" ? "sand" : to.lie}` : "no distance";
+    return [{ id: shot.id, club, yd: shot.yd, where }];
+  });
+
+/**
  * The strip for one hole's marks (oldest first). `latest` is where the ball lies now (Undo and the lie chips);
  * `shot` is the one just measured, or the only mark, which "Change club" changes.
  */

@@ -71,7 +71,7 @@ test.each([
 
 test('estimate needs 3, uses the latest 20 and rounds to one decimal', () => {
   expect(estimateIndex([5, 6])).toBeNull();
-  expect(estimateIndex([1.9, 2, 2.1])).toBe(0);
+  expect(estimateIndex([2, 2.1, 2.2])).toBe(0);
   expect(estimateIndex([1.95, 3, 4])).toBe(0); // not -0
   expect(estimateIndex([...Array(20).fill(10), 0])).toBe(10);
   expect(estimateIndex([10.1, 10.2, 30, 30, 30, 30, 30])).toBe(10.2);

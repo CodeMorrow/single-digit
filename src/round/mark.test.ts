@@ -1,4 +1,4 @@
-import { type HoleShot, markBlocked, markStrip, oneAtATime, TAP_GUARD_MS } from './mark';
+import { holeMarks, type HoleShot, markBlocked, markStrip, oneAtATime, TAP_GUARD_MS } from './mark';
 import type { Fix } from './yards';
 
 const fix = (accuracyM: number | null = 5, time = 1000): Fix => ({ at: [-96, 41], accuracyM, time });
@@ -30,8 +30,14 @@ test('the strip shows the shot just measured; Undo and the lie go to the newest 
   });
   const three = [mark('a', 'Driver', 247), mark('b', null, 90), mark('c', '56°', null)];
   expect(markStrip(three)!.text).toBe('Shot 2: 90 yd');
+  expect(markStrip([mark('a', null, 0), mark('b', null, null)])!.text).toBe('Tee shot: 0 yd');
   three[1] = mark('b', '56°', 40, 'knee');
   expect(markStrip(three)!.text).toBe('Shot 2: 56°, knee swing · 40 yd');
+});
+
+test("a hole's marks are this round's and this hole's", () => {
+  const all = [mark('a', null, null), { ...mark('b', null, null), holeIndex: 2 }, { ...mark('c', null, null), roundId: 'x' }];
+  expect(holeMarks(all, 'r', 1).map((s) => s.id)).toEqual(['a']);
 });
 
 test('a double tap writes once, also after a failed write', async () => {

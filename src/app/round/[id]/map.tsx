@@ -70,9 +70,8 @@ export default function HoleMap() {
   }, [camKey]);
 
   const yards =
-    course && found
-      ? roundYards({ fix: gps.fix, now: gps.now, precise: gps.precise, outline: course.outline, green: found, pin })
-      : null;
+    // also without a green: "away" turns Mark ball off
+    course ? roundYards({ fix: gps.fix, now: gps.now, precise: gps.precise, outline: course.outline, green: found, pin }) : null;
   const marking = useMark({ round, course, hole, holeNo, green: found, pin, gps, yards });
   const playing = round?.status === "playing" && !!hole;
   const showStrip = playing && markedHole === holeNo && marking.marks.length > 0;

@@ -18,6 +18,9 @@ export const swingName = (name: string, swing: Swing) => (swing === "full" ? nam
 
 export type HoleShot = Shot & { clubName: string | null };
 
+export const holeMarks = <S extends Shot>(shots: S[], roundId: string | undefined, holeNo: number) =>
+  shots.filter((s) => s.roundId === roundId && s.holeIndex === holeNo);
+
 /**
  * The strip for one hole's marks (oldest first). `latest` is where the ball lies now (Undo and the lie chips);
  * `shot` is the one just measured, or the only mark, which "Change club" changes.

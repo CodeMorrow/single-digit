@@ -7,7 +7,7 @@ import { markBall, setShotClub, setShotLie, undoMark } from "@/data/shots";
 import { type HoleLine, lieAt, type LonLat, type Polygon } from "@/geo/geo";
 import { type Lie, suggestClub, type Swing } from "@/golf/clubs";
 import { saveFailedAlert } from "@/saveFailedAlert";
-import { markBlocked, markStrip, oneAtATime } from "./mark";
+import { holeMarks, markBlocked, markStrip, oneAtATime } from "./mark";
 import type { FixState } from "./useFix";
 import type { LiveCourse } from "./useHole";
 import { clubTarget, heightsFt, type Pin, playsLikeShown, type RoundYards } from "./yards";
@@ -36,17 +36,16 @@ export function useMark(a: {
     () => (target !== undefined && clubs && shots ? suggestClub(clubs, shots, target) : null),
     [target, clubs, shots],
   );
-  const marks = useMemo(
-    () => (shots ?? []).filter((s) => s.roundId === round?.id && s.holeIndex === holeNo),
-    [shots, round?.id, holeNo],
-  );
+  const marks = useMemo(() => holeMarks(shots ?? [], round?.id, holeNo), [shots, round?.id, holeNo]);
   const strip = markStrip(marks);
-  const blocked = markBlocked(gps, yards);
+  // with the shots unreadable there'd be no strip, so no Undo
+  const blocked = shotsError ? "Mark ball is off: your shots couldn't be read." : markBlocked(gps, yards);
 
   const write = (run: () => Promise<unknown>) => void oneAtATime(run).catch(saveFailedAlert);
   const mark = () => {
     const at = gps.fix?.at;
-    if (blocked || !at || !round || !course) return;
+    // the clock only ticks once a second (and stops in the background), so the fix's age is checked again at the tap
+    if (blocked || markBlocked({ ...gps, now: Date.now() }, yards) || !at || !round || !course) return;
     // shortcut: a tap-only green never counts as on the green, so a mark there still gets a club and no "green" lie
     write(() =>
       markBall(db, {

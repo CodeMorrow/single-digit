@@ -1,0 +1,277 @@
+import { useState } from "react";
+import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useSQLiteContext } from "expo-sqlite";
+import { useCourse, useRound, useRoundHoles } from "@/data/hooks";
+import { endRound, setHole } from "@/data/rounds";
+import { type RoundHole, saveScore } from "@/data/scores";
+import { type Fairway, scoreName } from "@/golf/score";
+import { fixLog } from "@/round/fixLog";
+import { afterSave, openingHole } from "@/round/holeDone";
+import { useHole } from "@/round/useHole";
+import { Chevron } from "@/Icons";
+import { color, font, radius, size } from "@/theme";
+import { useAnnounce } from "@/useAnnounce";
+
+const PUTTS = [0, 1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }));
+const PENALTIES = [0, 1, 2, 3].map((n) => ({ value: n, label: String(n) }));
+const FAIRWAY: { value: Fairway; label: string }[] = [
+  { value: "left", label: "Left" },
+  { value: "hit", label: "Hit" },
+  { value: "right", label: "Right" },
+];
+
+// Hole done: the score (needed), then putts, penalties and fairway folded away. Opened from Round and Map.
+export default function HoleDone() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data: round, error: roundError } = useRound(id);
+  const { data: course, error: courseError } = useCourse(round?.course_ref_id ?? "");
+  const { data: card, error: cardError } = useRoundHoles(id);
+  const { holes, holeNo: current } = useHole(round, course);
+  // chosen once, so an auto hole change underneath can't swap the hole you're typing into
+  const [picked, setPicked] = useState<number>();
+
+  const error = roundError ?? courseError ?? cardError;
+  if (error) return <Gone text={`This hole couldn't be read. Nothing was deleted.\n\n${error.message}`} />;
+  if (round === null || (round && (round.status !== "playing" || course === null)))
+    return <Gone text="This round isn't open any more." />;
+  if (!round || !course || !card) return null;
+
+  const numbers = holes.map((h) => h.index);
+  if (picked === undefined) {
+    setPicked(openingHole(id, current, (n) => card[n - 1]?.score != null));
+    return null;
+  }
+  const pars: (number | null)[] = JSON.parse(round.pars ?? "[]");
+  const pickHole = () =>
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title: "Score which hole?", options: [...numbers.map((n) => `Hole ${n}`), "Cancel"], cancelButtonIndex: numbers.length },
+      (i) => i < numbers.length && setPicked(numbers[i]),
+    );
+
+  return (
+    // keyed by hole, so each hole starts from what's saved for it
+    <Form
+      key={picked}
+      roundId={id}
+      hole={picked}
+      par={pars[picked - 1] ?? null}
+      saved={card[picked - 1]}
+      current={current}
+      next={afterSave(numbers, picked, current)}
+      onPickHole={pickHole}
+    />
+  );
+}
+
+function Form({
+  roundId,
+  hole,
+  par,
+  saved,
+  current,
+  next,
+  onPickHole,
+}: {
+  roundId: string;
+  hole: number;
+  par: number | null;
+  saved: RoundHole | undefined;
+  current: number;
+  next: number | undefined;
+  onPickHole: () => void;
+}) {
+  const db = useSQLiteContext();
+  const [score, setScore] = useState(saved?.score ?? par ?? 4);
+  const [putts, setPutts] = useState(saved?.putts ?? null);
+  const [penalties, setPenalties] = useState(saved?.penalties ?? null);
+  const [fairway, setFairway] = useState(saved?.fairway ?? null);
+  const [open, setOpen] = useState(putts !== null || penalties !== null || fairway !== null);
+  const [busy, setBusy] = useState(false);
+  const name = scoreName(score, par);
+  const tooMany = (putts ?? 0) + (penalties ?? 0) > score ? "Putts and penalties add up to more than the score." : null;
+  useAnnounce(`${score}${name ? `, ${name}` : ""}`);
+  useAnnounce(tooMany);
+  const extras = par === 3 ? "Add putts and penalties (optional)" : "Add putts, penalties, fairway (optional)";
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await saveScore(db, roundId, hole, { score, putts, penalties, fairway: par === 3 ? null : fairway });
+      if (next === undefined) {
+        await endRound(db, roundId);
+        return router.dismissTo("/");
+      }
+      if (next !== current) {
+        // the field-test record; a failed line mustn't block the score
+        fixLog(roundId)({ kind: "hole", from: current, to: next, by: "hand", t: Date.now() }).catch(() => {});
+        await setHole(db, roundId, next);
+      }
+      router.back();
+    } catch (e) {
+      setBusy(false);
+      Alert.alert("That couldn't be saved", `Try again. If it keeps failing, close the app and open it again.\n\n${(e as Error).message}`);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.screen} edges={["bottom"]}>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} style={styles.back} accessibilityRole="button" accessibilityLabel={`Back to hole ${current}`}>
+          <Chevron back color={color.green} />
+          <Text style={styles.link}>Hole {current}</Text>
+        </Pressable>
+        <Text style={styles.sub}>Only the score is needed</Text>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.body}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title} accessibilityRole="header">
+            Hole {hole}
+            {par !== null ? ` · Par ${par}` : ""}
+          </Text>
+          <Pressable onPress={onPickHole} style={styles.textButton} accessibilityRole="button">
+            <Text style={styles.link}>Change hole</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.scoreCard}>
+          <Step label="One less" sign="−" disabled={score <= 1} onPress={() => setScore(score - 1)} />
+          <View style={styles.scoreBlock} accessible accessibilityLabel={`Score ${score}${name ? `, ${name}` : ""}`}>
+            <Text style={styles.score} maxFontSizeMultiplier={1.2}>{score}</Text>
+            {name ? <Text style={styles.sub}>{name}</Text> : null}
+          </View>
+          <Step label="One more" sign="+" disabled={score >= 99} onPress={() => setScore(score + 1)} />
+        </View>
+
+        {open ? (
+          <>
+            <Chips title="Putts" options={PUTTS} value={putts} onPick={setPutts} />
+            <Chips title="Penalties" options={PENALTIES} value={penalties} onPick={setPenalties} />
+            {par !== 3 ? <Chips title="Fairway" options={FAIRWAY} value={fairway} onPick={setFairway} /> : null}
+          </>
+        ) : (
+          <Pressable onPress={() => setOpen(true)} style={styles.secondary} accessibilityRole="button">
+            <Text style={styles.link}>{extras}</Text>
+          </Pressable>
+        )}
+      </ScrollView>
+
+      <View style={styles.footer}>
+        {tooMany ? <Text style={styles.warn}>{tooMany}</Text> : null}
+        {next === undefined ? <Text style={styles.sub}>Last hole. Saving ends the round.</Text> : null}
+        <Pressable
+          onPress={save}
+          disabled={busy || !!tooMany}
+          style={[styles.primary, !!tooMany && styles.disabled]}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || !!tooMany }}
+        >
+          <Text style={styles.primaryText}>{next === undefined ? "Save and finish round" : `Save, go to ${next}`}</Text>
+        </Pressable>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function Step({ label, sign, disabled, onPress }: { label: string; sign: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.step, disabled && styles.disabled]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+    >
+      <Text style={styles.stepSign} allowFontScaling={false}>{sign}</Text>
+    </Pressable>
+  );
+}
+
+// One choice; tapping the picked one unpicks it.
+function Chips<T extends number | string>({
+  title,
+  options,
+  value,
+  onPick,
+}: {
+  title: string;
+  options: { value: T; label: string }[];
+  value: T | null;
+  onPick: (v: T | null) => void;
+}) {
+  return (
+    <View style={styles.group}>
+      <Text style={styles.groupTitle}>{title}</Text>
+      <View style={styles.chips}>
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <Pressable
+              key={o.value}
+              onPress={() => onPick(on ? null : o.value)}
+              style={[styles.chip, on && styles.chipOn]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${title} ${o.label}`}
+            >
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function Gone({ text }: { text: string }) {
+  return (
+    <SafeAreaView style={[styles.screen, styles.body]}>
+      <Text style={styles.sub}>{text}</Text>
+      <Pressable onPress={() => router.dismissTo("/")} style={styles.textButton} accessibilityRole="link">
+        <Text style={styles.link}>Back to Play</Text>
+      </Pressable>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.paper },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 12 },
+  back: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
+  body: { padding: 16, gap: 18 },
+  titleRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  title: { ...font.display, fontSize: size.title, color: color.ink },
+  sub: { ...font.regular, fontSize: size.body, color: color.muted, textAlign: "center", flexShrink: 1 },
+  link: { ...font.semibold, fontSize: size.body, color: color.green },
+  textButton: { minHeight: 44, justifyContent: "center" },
+  scoreCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 16,
+    borderRadius: radius.hero,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.card,
+  },
+  scoreBlock: { alignItems: "center", flexShrink: 1 },
+  score: { ...font.display, fontSize: 72, color: color.ink, fontVariant: ["tabular-nums"] },
+  step: { width: 64, height: 64, borderRadius: 32, borderWidth: 1, borderColor: color.green, alignItems: "center", justifyContent: "center" },
+  stepSign: { ...font.regular, fontSize: 32, color: color.green },
+  disabled: { opacity: 0.45 },
+  secondary: { minHeight: 52, padding: 8, borderRadius: radius.card, borderWidth: 1, borderColor: color.green, alignItems: "center", justifyContent: "center" },
+  group: { gap: 8 },
+  groupTitle: { ...font.bold, fontSize: size.body, color: color.ink },
+  chips: { flexDirection: "row", gap: 6 },
+  chip: { flex: 1, minHeight: 48, borderRadius: radius.small, borderWidth: 1, borderColor: color.green, backgroundColor: color.card, alignItems: "center", justifyContent: "center" },
+  chipOn: { backgroundColor: color.green },
+  chipText: { ...font.semibold, fontSize: size.button, color: color.green },
+  chipTextOn: { color: color.onGreen },
+  footer: { paddingHorizontal: 16, paddingTop: 12, gap: 8, borderTopWidth: 1, borderTopColor: color.line },
+  warn: { ...font.semibold, fontSize: size.body, color: color.watch, textAlign: "center" },
+  primary: { minHeight: 56, borderRadius: radius.card, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
+  primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },
+});

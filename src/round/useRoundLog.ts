@@ -7,6 +7,7 @@ import type { Round } from "@/data/rounds";
 import type { LonLat, Polygon } from "@/geo/geo";
 import type { LiveCourse } from "./useHole";
 import type { FixState } from "./useFix";
+import { forgetAutoMove, noteAutoMove } from "./holeDone";
 import { type Pin, type RoundYards, autoHoleTo, isTap } from "./yards";
 
 export function useRoundLog(a: {
@@ -70,6 +71,7 @@ export function useRoundLog(a: {
     if (to === undefined) return;
     // autoFrom stops a second change before the round re-reads
     autoFrom.current = holeNo;
+    noteAutoMove(round.id, holeNo, to);
     // logged now, not after the save, so it sits right after the fix line that caused it (the replay checks that pair)
     log({ kind: "hole", from: holeNo, to, by: "auto", t: f.time }).catch((e: Error) => onLogError(e.message));
     setHole(db, round.id, to).catch(onSaveError);
@@ -79,6 +81,7 @@ export function useRoundLog(a: {
     if (!round) return;
     lastHandAt.current = Date.now();
     autoFrom.current = undefined;
+    forgetAutoMove(round.id);
     log({ kind: "hole", from: holeNo, to: n, by: "hand", t: Date.now() }).catch((e: Error) => onLogError(e.message));
     setHole(db, round.id, n).catch(onSaveError);
   };

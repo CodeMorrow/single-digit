@@ -216,6 +216,15 @@ export default function HoleMap() {
             {hazardText(h)}
           </Text>
         ))}
+        {round?.status === "playing" && hole ? (
+          <Pressable
+            style={styles.primary}
+            onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
+            accessibilityRole="button"
+          >
+            <Text style={styles.primaryText}>Hole done</Text>
+          </Pressable>
+        ) : null}
         <Text style={styles.attribution}>© OpenStreetMap contributors · Apple Maps</Text>
       </SafeAreaView>
     </View>
@@ -252,6 +261,8 @@ const styles = StyleSheet.create({
     borderTopColor: color.line,
   },
   note: { ...font.regular, fontSize: size.body, color: color.ink },
+  primary: { minHeight: 56, borderRadius: radius.card, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
+  primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },
   hit: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 3, borderColor: color.onMap, backgroundColor: color.flag },
   measured: { ...font.display, fontSize: size.heading, color: color.ink, textAlign: "center", fontVariant: ["tabular-nums"] },

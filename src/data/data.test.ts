@@ -584,18 +584,22 @@ test("a score that makes no sense writes nothing", async () => {
   const id = await teeOff(db, courseId, [4]);
   const seen: string[] = [];
   const off = onChange((t) => seen.push(t));
-  for (const hole of [0, 1.5]) await expect(saveScore(db, id, hole, { score: 4 })).rejects.toThrow("Not a hole number");
+  for (const hole of [0, 1.5, 100]) await expect(saveScore(db, id, hole, { score: 4 })).rejects.toThrow("Not a hole number");
   for (const score of [0, 4.5, NaN]) await expect(saveScore(db, id, 1, { score })).rejects.toThrow("Not a score");
   for (const putts of [-1, 1.5, 5]) await expect(saveScore(db, id, 1, { score: 4, putts })).rejects.toThrow("putts");
   for (const penalties of [-1, 0.5]) await expect(saveScore(db, id, 1, { score: 4, penalties })).rejects.toThrow("penalties");
   await expect(saveScore(db, id, 1, { score: 4, fairway: "short" as "hit" })).rejects.toThrow(/CHECK/);
   await expect(saveScore(db, "no-round", 1, { score: 4 })).rejects.toThrow("round is gone");
+  await expect(saveScore(db, id, 1, { score: 4, putts: 3, penalties: 2 })).rejects.toThrow("add up to more");
+  await expect(saveScore(db, id, 1, { score: 4, penalties: 5 })).rejects.toThrow("add up to more");
   off();
   expect(seen).toEqual([]);
   expect(await roundHoles(db, id)).toEqual([{ par: 4, ...BLANK }]);
   // the limits themselves are fine
   await saveScore(db, id, 1, { score: 1, putts: 1, penalties: 0 });
   await saveScore(db, id, 1, { score: 2, putts: 0 });
+  await saveScore(db, id, 1, { score: 4, putts: 3, penalties: 1 });
+  await saveScore(db, id, 99, { score: 4 });
 });
 
 test("a saved hole past the par snapshot still reads", async () => {

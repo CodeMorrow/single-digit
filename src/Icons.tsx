@@ -18,3 +18,19 @@ export function Close({ color }: { color: string }) {
     </View>
   );
 }
+
+// two sliders, for the settings pill
+export function Sliders({ color }: { color: string }) {
+  const knob = { position: "absolute", width: 7, height: 7, borderRadius: 4, borderWidth: 2, borderColor: color } as const;
+  const bar = { position: "absolute", height: 2, backgroundColor: color } as const;
+  return (
+    <View style={{ width: 18, height: 16 }}>
+      <View style={[bar, { top: 3, left: 0, width: 9 }]} />
+      <View style={[knob, { top: 0, left: 9 }]} />
+      <View style={[bar, { top: 3, left: 16, width: 2 }]} />
+      <View style={[bar, { top: 11, left: 0, width: 2 }]} />
+      <View style={[knob, { top: 8, left: 2 }]} />
+      <View style={[bar, { top: 11, left: 9, width: 9 }]} />
+    </View>
+  );
+}

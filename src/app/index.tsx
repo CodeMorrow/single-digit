@@ -3,9 +3,10 @@ import { Alert, AppState, FlatList, Pressable, StyleSheet, Text, View } from "re
 import { Link, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
-import { usePlayingRound, useSavedCourses } from "@/data/hooks";
+import { usePlayingRound, useSavedCourses, useSettings } from "@/data/hooks";
 import { endRound, type PlayingRound, roundIsOld } from "@/data/rounds";
-import { Chevron } from "@/Icons";
+import { indexText } from "@/golf/indexText";
+import { Chevron, Sliders } from "@/Icons";
 import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
@@ -19,7 +20,10 @@ export default function Play() {
   const { data: playing } = usePlayingRound();
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <Text style={styles.title}>Play</Text>
+      <View style={styles.header}>
+        <Text style={styles.title}>Play</Text>
+        <IndexPill />
+      </View>
       {playing ? <ResumeCard round={playing} /> : null}
       <Link href="/search" asChild>
         <Pressable style={styles.search} accessibilityRole="button">
@@ -60,6 +64,23 @@ export default function Play() {
         )}
       />
     </SafeAreaView>
+  );
+}
+
+// The way into Settings. Shows the GHIN index, a dash with none (or while it can't be read).
+function IndexPill() {
+  const { data } = useSettings();
+  const index = data?.handicapIndex ?? null;
+  const text = index === null ? "–" : indexText(index);
+  return (
+    <Link href="/settings" asChild>
+      <Pressable style={styles.pill} accessibilityRole="button" accessibilityLabel={index !== null ? `Index ${text}. Settings` : data ? "No index set. Settings" : "Settings"}>
+        <Text style={styles.muted}>
+          Index <Text style={styles.pillValue}>{text}</Text>
+        </Text>
+        <Sliders color={color.green} />
+      </Pressable>
+    </Link>
   );
 }
 
@@ -126,7 +147,20 @@ const styles = StyleSheet.create({
   resumeText: { ...font.bold, fontSize: size.button, color: color.onGreen },
   resumeSub: { ...font.regular, fontSize: size.body, color: color.onGreen },
   screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20, gap: 14 },
-  title: { ...font.display, fontSize: size.title, color: color.ink, marginTop: 8 },
+  header: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 },
+  title: { ...font.display, fontSize: size.title, color: color.ink },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.card,
+  },
+  pillValue: { ...font.bold, color: color.ink },
   search: {
     minHeight: 48,
     justifyContent: "center",

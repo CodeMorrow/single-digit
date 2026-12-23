@@ -53,6 +53,7 @@ export default function RootLayout() {
         {/* Round mode is full screen; ✕ leaves it (design rules), so no swipe back into the course page */}
         <Stack.Screen name="round/[id]" options={{ headerShown: false, gestureEnabled: false }} />
         <Stack.Screen name="round/[id]/map" options={{ headerShown: false }} />
+        <Stack.Screen name="round/[id]/done" options={{ headerShown: false, presentation: "modal" }} />
       </Stack>
     </SQLiteProvider>
   );

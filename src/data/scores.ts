@@ -3,6 +3,9 @@ import { type Db, emitChange, newId, now } from "./db";
 
 export type ScoreEntry = { score: number; putts?: number | null; penalties?: number | null; fairway?: Fairway | null };
 
+// far past any real course; stops a bad number making roundHoles build a huge card
+const MAX_HOLE = 99;
+
 const whole = (n: number, min: number) => Number.isInteger(n) && n >= min;
 
 /**
@@ -11,10 +14,11 @@ const whole = (n: number, min: number) => Number.isInteger(n) && n >= min;
  */
 export async function saveScore(db: Db, roundId: string, hole: number, entry: ScoreEntry): Promise<void> {
   const { score, putts = null, penalties = null, fairway = null } = entry;
-  if (!whole(hole, 1)) throw new Error(`Not a hole number: ${hole}`);
+  if (!(whole(hole, 1) && hole <= MAX_HOLE)) throw new Error(`Not a hole number: ${hole}`);
   if (!whole(score, 1)) throw new Error(`Not a score: ${score}`);
   if (putts !== null && !(whole(putts, 0) && putts <= score)) throw new Error(`Not a number of putts: ${putts}`);
   if (penalties !== null && !whole(penalties, 0)) throw new Error(`Not a number of penalties: ${penalties}`);
+  if ((putts ?? 0) + (penalties ?? 0) > score) throw new Error("Putts and penalties add up to more than the score");
   const t = now();
   const { changes } = await db.runAsync(
     `INSERT INTO hole_score (id, round_id, hole_index, score, putts, penalties, fairway, created_at, updated_at)

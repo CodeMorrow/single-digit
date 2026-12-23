@@ -329,13 +329,20 @@ export default function Round() {
             </Text>
           </>
         ) : null}
-        <Pressable
-          style={styles.primary}
-          onPress={openMap}
-          accessibilityRole="button"
-        >
-          <Text style={styles.primaryText}>Map</Text>
-        </Pressable>
+        <View style={styles.footerRow}>
+          <Pressable style={[styles.secondary, styles.tall]} onPress={openMap} accessibilityRole="button">
+            <Text style={styles.secondaryText}>Map</Text>
+          </Pressable>
+          {hole ? (
+            <Pressable
+              style={[styles.primary, styles.grow]}
+              onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
+              accessibilityRole="button"
+            >
+              <Text style={styles.primaryText}>Hole done</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <View style={styles.footerRow}>
           <Pressable style={styles.secondary} onPress={addLaser} accessibilityRole="button">
             <Text style={styles.secondaryText}>Add laser yards</Text>
@@ -479,6 +486,8 @@ const styles = StyleSheet.create({
     backgroundColor: color.paper,
   },
   footerRow: { flexDirection: "row", gap: 8 },
+  grow: { flex: 1 },
+  tall: { minHeight: 56 },
   secondary: {
     flex: 1,
     minHeight: 48,

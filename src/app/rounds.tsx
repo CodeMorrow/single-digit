@@ -5,7 +5,7 @@ import { usePastRounds } from "@/data/hooks";
 import type { PastRound } from "@/data/scores";
 import { indexText } from "@/golf/indexText";
 import { handicapSummary } from "@/golf/roundStrokes";
-import { toParText } from "@/golf/score";
+import { averageScore, toParText } from "@/golf/score";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
@@ -22,9 +22,7 @@ export default function PastRounds() {
   }
   if (!rounds) return null;
   const { estimate, used, counting } = handicapSummary(rounds);
-  // short rounds would drag the average down
-  const full = rounds.filter((r) => r.total.holes === 18);
-  const average = full.length ? (full.reduce((a, r) => a + r.total.score, 0) / full.length).toFixed(1) : "–";
+  const average = averageScore(rounds.map((r) => r.total)) ?? "–";
   return (
     <SafeAreaView style={styles.screen} edges={["bottom"]}>
       <FlatList
@@ -63,13 +61,15 @@ function detail({ started_at, total, differential }: PastRound) {
   if (!holes) return `${date} · not scored`;
   const covers = holes === 18 ? "" : ` · ${holes} ${holes === 1 ? "hole" : "holes"}`;
   const par = toPar === null ? "" : ` · ${toParText(toPar)}${parHoles < holes ? ` on ${parHoles}` : ""}`;
-  return `${date}${par}${covers}${differential === null ? "" : ` · differential ${differential.toFixed(1)}`}`;
+  return `${date}${par}${covers}${differential === null ? "" : ` · differential ${differential.toFixed(1).replace("-", "−")}`}`;
 }
 
 function about(used: number, counted: number) {
   if (!counted) return `The app estimate needs 3 full 18-hole rounds on a tee with rating and slope. You have ${used}.`;
   const best = counted === 1 ? "differential" : `${counted} differentials`;
-  return `With ${used} rounds, the unofficial estimate uses your best ${best} (marked “counts”). Your GHIN index stays the official one.`;
+  const rounds = used === 20 ? "your latest 20 rounds" : `${used} rounds`;
+  const lowered = used === 3 || used === 4 || used === 6 ? " With this few, the rules also lower it a little." : "";
+  return `With ${rounds}, the unofficial estimate uses your best ${best} (marked “counts”).${lowered} A GHIN index, when you enter one, is used instead.`;
 }
 
 function Tile({ value, label }: { value: string; label: string }) {

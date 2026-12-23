@@ -74,6 +74,9 @@ test("a differential needs a rated tee and 18 scored holes, and caps each hole",
   // 18 strokes, so one a hole: a 12 counts as 4 + 2 + 1 = 7
   const card = pars.map((par, i) => ({ par, score: i === 0 ? 12 : 5 }));
   expect(roundDifferential(snapshot, card)).toBe(20);
+  // 9 strokes, so hole 18 (index 18) gets none: a 12 there counts as 4 + 2 = 6
+  const last = pars.map((par, i) => ({ par, score: i === 17 ? 12 : 5 }));
+  expect(roundDifferential({ ...snapshot, handicap_index: 9 }, last)).toBe(19);
   // before there is an index the cap is par + 5
   expect(roundDifferential({ ...snapshot, handicap_index: null }, card)).toBe(22);
   expect(roundDifferential({ ...snapshot, rating: null }, card)).toBeNull();
@@ -82,9 +85,9 @@ test("a differential needs a rated tee and 18 scored holes, and caps each hole",
 });
 
 test("the summary skips rounds with no differential and marks the ones that count", () => {
-  const rounds = [["a", 10], ["b", null], ["c", 8], ["d", 12]] as const;
+  const rounds = [["a", 10], ["b", null], ["c", 0], ["d", 12]] as const;
   const summary = handicapSummary(rounds.map(([id, differential]) => ({ id, differential })));
-  expect(summary).toEqual({ estimate: 6, used: 3, counting: new Set(["c"]) });
+  expect(summary).toEqual({ estimate: -2, used: 3, counting: new Set(["c"]) });
   expect(handicapSummary(Array.from({ length: 25 }, (_, i) => ({ id: String(i), differential: 10 }))).used).toBe(20);
   expect(handicapSummary([])).toEqual({ estimate: null, used: 0, counting: new Set() });
 });

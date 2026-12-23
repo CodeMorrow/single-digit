@@ -146,12 +146,12 @@ export default function Course() {
           <>
             <Text style={styles.heading} accessibilityRole="header">Before you play</Text>
             <View style={styles.card}>
-              {settingsError || roundsError ? (
+              {settingsError || (roundsError && settings?.handicapIndex == null) ? (
                 <Text style={styles.muted}>Your index couldn&apos;t be read. Close the app and open it again.</Text>
-              ) : settings && rounds ? (
+              ) : settings && (settings.handicapIndex !== null || rounds) ? (
                 <View style={styles.line} accessible>
                   <Text style={styles.muted}>Your strokes today</Text>
-                  <Text style={styles.strong}>{strokesToday(tee, mapPars, settings.handicapIndex ?? handicapSummary(rounds).estimate)}</Text>
+                  <Text style={styles.strong}>{strokesToday(tee, mapPars, settings.handicapIndex ?? handicapSummary(rounds ?? []).estimate)}</Text>
                 </View>
               ) : null}
             </View>

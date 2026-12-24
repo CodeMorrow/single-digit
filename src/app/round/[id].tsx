@@ -19,9 +19,9 @@ import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
-// big numbers grow with Dynamic Type only this far, so the screen still fits (the rest of the text scales fully)
+// big numbers grow with Dynamic Type only this far, so the screen still fits
 const NUMBER_MAX_SCALE = 1.2;
-// header, note, column labels and footer don't scroll away or wrap mid-word past this, so the yards stay on screen (same cap as Map)
+// header, banner and footer don't scroll, so they stop here to leave the yards on screen; column labels too, so they don't wrap mid-word
 const CHROME_MAX_SCALE = 1.4;
 
 const PINS: { pin: FcbPin; label: string }[] = [
@@ -263,12 +263,12 @@ export default function Round() {
         <Note text={note}>
           {gps.allowed === false || (!gps.precise && gps.allowed) ? (
             <Pressable onPress={() => Linking.openSettings()} style={styles.textButton} accessibilityRole="link">
-              <Text style={styles.link}>Open Settings</Text>
+              <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.link}>Open Settings</Text>
             </Pressable>
           ) : null}
           {yards?.kind === "notMapped" ? (
             <Pressable onPress={openMap} style={styles.textButton} accessibilityRole="button">
-              <Text style={styles.link}>Tap the middle of the green</Text>
+              <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.link}>Tap the middle of the green</Text>
             </Pressable>
           ) : null}
         </Note>

@@ -61,7 +61,7 @@ export default function Play() {
             <Pressable style={styles.row} accessibilityRole="button" accessibilityLabel={`${item.name}, saved, ${mb(item.bytes)}`}>
               <Text style={styles.rowName}>{item.name}</Text>
               <View style={styles.trail}>
-                <Text style={styles.muted}>Saved · {mb(item.bytes)}</Text>
+                <Text style={[styles.muted, styles.shrink]}>Saved · {mb(item.bytes)}</Text>
                 <Chevron color={color.muted} />
               </View>
             </Pressable>
@@ -180,15 +180,19 @@ const styles = StyleSheet.create({
   heading: { ...font.bold, fontSize: size.body, color: color.ink },
   muted: { ...font.regular, fontSize: size.body, color: color.muted },
   detail: { ...font.regular, fontSize: size.label, color: color.muted },
+  // wraps: at large text the size line takes the whole width and would squeeze the name to nothing
   row: {
     minHeight: 52,
+    paddingVertical: 8,
     flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 8,
     alignItems: "center",
     justifyContent: "space-between",
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  trail: { flexDirection: "row", alignItems: "center", gap: 8 },
+  trail: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   shrink: { flexShrink: 1 },
   rowName: { ...font.semibold, fontSize: size.body, color: color.ink, flexShrink: 1 },
 });

@@ -20,32 +20,37 @@ export default function Play() {
   const { data: playing } = usePlayingRound();
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Play</Text>
-        <IndexPill />
-      </View>
-      {playing ? <ResumeCard round={playing} /> : null}
-      <Link href="/search" asChild>
-        <Pressable style={styles.search} accessibilityRole="button">
-          <Text style={styles.searchText}>Find a course</Text>
-        </Pressable>
-      </Link>
-      <Link href="/rounds" asChild>
-        <Pressable style={styles.row} accessibilityRole="button">
-          <Text style={styles.rowName}>Past rounds</Text>
-          <Chevron color={color.green} />
-        </Pressable>
-      </Link>
-      <Text style={styles.heading}>Saved on this phone</Text>
-      {error && (
-        <>
-          <Text style={styles.muted}>Saved courses couldn&apos;t be read. Nothing was deleted. Close the app and open it again.</Text>
-          <Text selectable style={styles.detail}>
-            {error.message}
-          </Text>
-        </>
-      )}
       <FlatList
+        // everything above the courses scrolls with them: at large text it is taller than the screen
+        ListHeaderComponent={
+          <View style={styles.top}>
+            <View style={styles.header}>
+              <Text style={styles.title}>Play</Text>
+              <IndexPill />
+            </View>
+            {playing ? <ResumeCard round={playing} /> : null}
+            <Link href="/search" asChild>
+              <Pressable style={styles.search} accessibilityRole="button">
+                <Text style={styles.searchText}>Find a course</Text>
+              </Pressable>
+            </Link>
+            <Link href="/rounds" asChild>
+              <Pressable style={styles.row} accessibilityRole="button">
+                <Text style={styles.rowName}>Past rounds</Text>
+                <Chevron color={color.green} />
+              </Pressable>
+            </Link>
+            <Text style={styles.heading}>Saved on this phone</Text>
+            {error && (
+              <>
+                <Text style={styles.muted}>Saved courses couldn&apos;t be read. Nothing was deleted. Close the app and open it again.</Text>
+                <Text selectable style={styles.detail}>
+                  {error.message}
+                </Text>
+              </>
+            )}
+          </View>
+        }
         data={courses ?? []}
         keyExtractor={(c) => c.id}
         ListEmptyComponent={
@@ -146,7 +151,8 @@ const styles = StyleSheet.create({
   primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },
   resumeText: { ...font.bold, fontSize: size.button, color: color.onGreen },
   resumeSub: { ...font.regular, fontSize: size.body, color: color.onGreen },
-  screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20, gap: 14 },
+  screen: { flex: 1, backgroundColor: color.paper, paddingHorizontal: 20 },
+  top: { gap: 14, marginBottom: 14 },
   header: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 },
   title: { ...font.display, fontSize: size.title, color: color.ink },
   pill: {

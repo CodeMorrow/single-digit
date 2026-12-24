@@ -10,7 +10,7 @@ import { courseHeights, fetchHeights, fetchingHeights, heightsFailure, holesWith
 import { fixLog } from "../round/fixLog";
 import { pastRounds, roundHoles, saveScore } from "./scores";
 import { totals } from "../golf/score";
-import { saveTeeSet, type TeeSetEntry, teeSets } from "./teeSets";
+import { deleteTeeSet, saveTeeSet, type TeeSetEntry, teeSets } from "./teeSets";
 import { atDriveEnd, getSettings, indexSaver, setSetting, steppedDrive } from "./settings";
 import { addStartingBag, type ClubEntry, clubs, removeClub, saveClub } from "./clubs";
 import { markBall, type MarkEntry, setShotClub, setShotLie, shots, undoMark } from "./shots";
@@ -798,6 +798,29 @@ test("tee sets: add, edit, list by length, per course", async () => {
   await expect(saveTeeSet(db, other, blue, id)).rejects.toThrow(/gone/);
   off();
   expect(events).toEqual(["tee_set", "tee_set", "tee_set", "tee_set"]);
+});
+
+test("a deleted tee set is gone from the course, and rounds teed off with it keep their copy", async () => {
+  const { db, raw, courseId } = await setup();
+  const kept = await saveTeeSet(db, courseId, { ...blue, name: "Red", yards: 5100 });
+  const id = await saveTeeSet(db, courseId, blue);
+  const round = await teeOff(db, courseId, [], id);
+  const before = await getRound(db, round);
+  const events: string[] = [];
+  const off = onChange((t) => events.push(t));
+  jest.useFakeTimers({ now: Date.parse("2030-01-01") });
+  await deleteTeeSet(db, id);
+  off();
+  // a second delete must not move the mark
+  jest.setSystemTime(Date.parse("2031-01-01"));
+  await deleteTeeSet(db, id);
+  jest.useRealTimers();
+  expect(events).toEqual(["tee_set"]);
+  expect((await teeSets(db, courseId)).map((t) => t.id)).toEqual([kept]);
+  // marked, not removed, so the delete can sync later
+  expect(raw.prepare("SELECT deleted_at, updated_at FROM tee_set WHERE id = ?").get(id)).toEqual({ deleted_at: "2030-01-01T00:00:00.000Z", updated_at: "2030-01-01T00:00:00.000Z" });
+  expect(await getRound(db, round)).toEqual(before);
+  await expect(saveTeeSet(db, courseId, blue, id)).rejects.toThrow(/gone/);
 });
 
 test.each<[Partial<TeeSetEntry>, RegExp]>([

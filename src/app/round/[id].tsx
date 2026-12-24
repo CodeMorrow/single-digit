@@ -19,8 +19,10 @@ import { showScorecard } from "@/showScorecard";
 import { color, font, radius, size } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
 
-// big numbers grow with Dynamic Type only this far, so the screen still fits (the rest of the text scales fully)
+// big numbers grow with Dynamic Type only this far, so the screen still fits
 const NUMBER_MAX_SCALE = 1.2;
+// header, banner and footer don't scroll, so they stop here to leave the yards on screen; column labels too, so they don't wrap mid-word
+const CHROME_MAX_SCALE = 1.4;
 
 const PINS: { pin: FcbPin; label: string }[] = [
   { pin: "front", label: "FRONT" },
@@ -203,14 +205,14 @@ export default function Round() {
     >
       {playsLike ? (
         <View style={styles.cardColumn}>
-          <Text style={[styles.colLabel, styles.onGreenFill]}>PLAYS LIKE</Text>
+          <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.colLabel, styles.onGreenFill]}>PLAYS LIKE</Text>
           <Text style={styles.playsLikeNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{playsLike.yd}</Text>
           <Text style={styles.playsLikeText}>{playsLike.text}</Text>
         </View>
       ) : null}
       {club ? (
         <View style={[styles.cardColumn, styles.shrink]}>
-          <Text style={[styles.colLabel, styles.onGreenFill]}>CLUB</Text>
+          <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.colLabel, styles.onGreenFill]}>CLUB</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit style={styles.playsLikeNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>
             {club.club.name}
           </Text>
@@ -245,8 +247,8 @@ export default function Round() {
             accessibilityRole="button"
             accessibilityHint="Opens the hole picker"
           >
-            <Text style={styles.title}>{holes.length ? `Hole ${holeNo}` : "Not mapped"}</Text>
-            <Text style={styles.sub} numberOfLines={1}>{subtitle.filter(Boolean).join(" · ")}</Text>
+            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.title}>{holes.length ? `Hole ${holeNo}` : "Not mapped"}</Text>
+            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.sub} numberOfLines={1}>{subtitle.filter(Boolean).join(" · ")}</Text>
           </Pressable>
           <Arrow
             label="Next hole"
@@ -261,12 +263,12 @@ export default function Round() {
         <Note text={note}>
           {gps.allowed === false || (!gps.precise && gps.allowed) ? (
             <Pressable onPress={() => Linking.openSettings()} style={styles.textButton} accessibilityRole="link">
-              <Text style={styles.link}>Open Settings</Text>
+              <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.link}>Open Settings</Text>
             </Pressable>
           ) : null}
           {yards?.kind === "notMapped" ? (
             <Pressable onPress={openMap} style={styles.textButton} accessibilityRole="button">
-              <Text style={styles.link}>Tap the middle of the green</Text>
+              <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.link}>Tap the middle of the green</Text>
             </Pressable>
           ) : null}
         </Note>
@@ -277,7 +279,7 @@ export default function Round() {
         {yards?.kind === "yards" && yards.source === "tap" ? (
           <>
             <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.center} yards to your tap${stale ? ", waiting for a fresh fix" : ""}`}>
-              <Text style={styles.colLabel}>YOUR TAP</Text>
+              <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.colLabel}>YOUR TAP</Text>
               <Text style={styles.bigNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{yards.center}</Text>
             </View>
             <Text style={styles.sub}>
@@ -294,7 +296,7 @@ export default function Round() {
           <>
             {Array.isArray(pin) ? (
               <View style={[styles.pinBlock, stale && styles.stale]} accessible accessibilityLabel={`${yards.toPin} yards to your pin${stale ? ", waiting for a fresh fix" : ""}`}>
-                <Text style={styles.colLabel}>TO YOUR PIN</Text>
+                <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.colLabel}>TO YOUR PIN</Text>
                 <Text style={styles.bigNumber} maxFontSizeMultiplier={NUMBER_MAX_SCALE}>{yards.toPin}</Text>
               </View>
             ) : null}
@@ -317,7 +319,7 @@ export default function Round() {
                     accessibilityState={{ checked: selected }}
                     accessibilityLabel={`${label.toLowerCase()} ${value} yards${stale ? ", waiting for a fresh fix" : ""}`}
                   >
-                    <Text style={[styles.colLabel, selected && styles.onGreenFill]}>{label}</Text>
+                    <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.colLabel, selected && styles.onGreenFill]}>{label}</Text>
                     {/* one line, shrunk to the column: three digits at 68 pt are wider than a third of a phone */}
                     <Text
                       numberOfLines={1}
@@ -358,19 +360,19 @@ export default function Round() {
       </ScrollView>
 
       <View style={styles.footer}>
-        {marking.error ? <Text style={styles.sub}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
+        {marking.error ? <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.sub}>Your clubs couldn&apos;t be read. Yards still work.</Text> : null}
         {logError ? (
           <>
-            <Text style={styles.sub}>The GPS track couldn&apos;t be written. Yards still work.</Text>
-            <Text selectable style={[styles.detail, styles.center]}>
+            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.sub}>The GPS track couldn&apos;t be written. Yards still work.</Text>
+            <Text selectable maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[styles.detail, styles.center]}>
               {logError}
             </Text>
           </>
         ) : null}
-        {hole && marking.blocked ? <Text style={styles.sub}>{marking.blocked}</Text> : null}
+        {hole && marking.blocked ? <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.sub}>{marking.blocked}</Text> : null}
         <View style={styles.footerRow}>
           <Pressable style={[styles.secondary, styles.tall]} onPress={openMap} accessibilityRole="button">
-            <Text style={styles.secondaryText}>Map</Text>
+            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.secondaryText}>Map</Text>
           </Pressable>
           {/* fixed places, so GPS jitter at the green's edge can't swap them under a thumb; only the fill moves */}
           {hole ? (
@@ -382,28 +384,28 @@ export default function Round() {
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !!marking.blocked }}
               >
-                <Text style={onGreen ? styles.secondaryText : styles.primaryText}>Mark ball</Text>
+                <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={onGreen ? styles.secondaryText : styles.primaryText}>Mark ball</Text>
               </Pressable>
               <Pressable
                 style={onGreen ? [styles.primary, styles.grow] : [styles.secondary, styles.tall]}
                 onPress={() => router.push({ pathname: "/round/[id]/done", params: { id: round.id } })}
                 accessibilityRole="button"
               >
-                <Text style={onGreen ? styles.primaryText : styles.secondaryText}>Hole done</Text>
+                <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={onGreen ? styles.primaryText : styles.secondaryText}>Hole done</Text>
               </Pressable>
             </>
           ) : null}
         </View>
         <View style={styles.footerRow}>
           <Pressable style={styles.secondary} onPress={addLaser} accessibilityRole="button">
-            <Text style={styles.secondaryText}>Add laser yards</Text>
+            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.secondaryText}>Add laser yards</Text>
           </Pressable>
           <Pressable style={styles.secondary} onPress={shareLog} accessibilityRole="button">
-            <Text style={styles.secondaryText}>Share GPS track</Text>
+            <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.secondaryText}>Share GPS track</Text>
           </Pressable>
         </View>
-        <Text style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
-        {playsLike ? <Text style={styles.attribution}>Elevation: USGS 3DEP</Text> : null}
+        <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.attribution}>Course data © OpenStreetMap contributors</Text>
+        {playsLike ? <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.attribution}>Elevation: USGS 3DEP</Text> : null}
       </View>
     </SafeAreaView>
   );
@@ -415,7 +417,7 @@ function Note({ text, children }: { text: string; children: React.ReactNode }) {
   useAnnounce(text, text.replace(/ · ±\d+ yd|[\d.]+ mi/g, ""));
   return (
     <View style={styles.note}>
-      <Text style={styles.noteText}>{text}</Text>
+      <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.noteText}>{text}</Text>
       {children}
     </View>
   );

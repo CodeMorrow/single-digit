@@ -5,11 +5,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { Chevron } from "@/Icons";
 import { removeCourse } from "@/data/courses";
-import { fetchHeights, heightsFailure, holesWithoutHeights } from "@/data/elevation";
+import { fetchHeights, heightsFailure } from "@/data/elevation";
 import { failText } from "@/failText";
 import { useCourse, usePastRounds, usePlayingRound, useSettings, useTeeSets } from "@/data/hooks";
 import { teeOff } from "@/data/rounds";
 import type { TeeSet } from "@/data/teeSets";
+import { courseCoverage } from "@/golf/coverage";
 import { handicapSummary } from "@/golf/roundStrokes";
 import { pickTee, strokesToday } from "@/golf/teePick";
 import { color, font, radius, size, teeColours } from "@/theme";
@@ -75,16 +76,8 @@ export default function Course() {
   if (course === null) return <Text style={[styles.body, styles.pad]}>This course isn&apos;t on the phone any more.</Text>;
 
   const { holes, greens } = course.features;
-  const mapped = holes.filter((h) => h.greenId).length;
-  const coverage =
-    holes.some((h) => h.line.length) // placeholder holes (stand-ins for unmapped ones) have no line
-      ? `${holes.length} holes mapped${mapped < holes.length ? ` · ${holes.length - mapped} without a green` : ""}`
-      : greens.length > 0
-        ? "Greens only: no hole lines mapped yet"
-        : "Not mapped: no holes or greens in OpenStreetMap";
-
-  const withLines = holes.filter((h) => h.line.length).length;
-  const have = withLines - holesWithoutHeights(holes, course.heights).length;
+  const coverage = courseCoverage(holes, greens.length, course.heights);
+  const { withLines, have } = coverage;
   const getRest = () => fetchHeights(db, course.id, course.features).catch(() => {}); // a stop shows as heightsNote
 
   const { suggested, tee } = pickTee(tees ?? [], settings?.driveYd ?? null, picked);
@@ -117,7 +110,7 @@ export default function Course() {
       <ScrollView contentContainerStyle={styles.pad}>
         <Text style={styles.title}>{course.name}</Text>
         <View style={styles.card}>
-          <Text style={styles.body}>{coverage}</Text>
+          <Text style={styles.body}>{coverage.text}</Text>
           <Text style={styles.muted}>Saved · {mb(course.bytes)} · works without signal</Text>
           {course.fetching ? (
             <Text style={styles.muted}>Heights {Math.min(have + 1, withLines)} of {withLines}…</Text>

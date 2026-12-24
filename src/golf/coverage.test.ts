@@ -17,6 +17,8 @@ test("says how much of the course is mapped", () => {
   // placeholder holes have no line, so they don't count as mapped
   expect(courseCoverage([hole(1), hole(2)], 1, none).text).toBe("Greens only: no hole lines mapped yet");
   expect(courseCoverage([hole(1), hole(2)], 0, none).text).toBe("Not mapped: no holes or greens in OpenStreetMap");
+  // a lined hole with no green beside a placeholder: every hole counts, and unmatched greens don't
+  expect(courseCoverage([hole(1, { line: true }), hole(2)], 3, none).text).toBe("2 holes mapped · 2 without a green");
 });
 
 test("counts heights over holes with a line only, ignoring ids from an older map", () => {

@@ -140,7 +140,8 @@ struct SpikeView: View {
                     Button("Start") { Task { await spike.start() } }
                 }
                 if let problem = spike.problem { Text(problem).foregroundStyle(.orange) }
-                ForEach(spike.marks, id: \.self) { Text($0) }
+                // by position: two marks can read the same
+                ForEach(Array(spike.marks.enumerated()), id: \.offset) { Text($0.element) }
                 Text("Battery now \(spike.battery)%")
                 Text("Open since \(spike.launched.formatted(date: .omitted, time: .shortened))")
                     .font(.footnote)

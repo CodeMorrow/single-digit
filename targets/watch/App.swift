@@ -11,12 +11,15 @@ struct SpikeApp: App {
     var body: some Scene { WindowGroup { SpikeView(spike: spike) } }
 }
 
-final class Spike: NSObject, ObservableObject, CLLocationManagerDelegate {
+final class Spike: NSObject, ObservableObject, CLLocationManagerDelegate, HKWorkoutSessionDelegate {
     @Published var fix: CLLocation?
-    @Published var marks: [String] = []
+    // saved, so a walk's results survive watchOS restarting the app
+    @Published var marks = UserDefaults.standard.stringArray(forKey: "marks") ?? [] {
+        didSet { UserDefaults.standard.set(marks, forKey: "marks") }
+    }
     @Published var running = false
     @Published var problem: String?
-    @Published var startBattery: Int?
+    private var starting = false
     private var lastMark: CLLocation?
     private let location = CLLocationManager()
     private let health = HKHealthStore()
@@ -37,18 +40,28 @@ final class Spike: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     @MainActor func start() async {
+        guard !starting, !running else { return }
+        starting = true
+        defer { starting = false }
         problem = nil
         do {
             try await health.requestAuthorization(toShare: [.workoutType()], read: [])
+            // a denied request doesn't throw
+            guard health.authorizationStatus(for: .workoutType()) == .sharingAuthorized else {
+                problem = "Allow workouts in Health settings"
+                return
+            }
             let config = HKWorkoutConfiguration()
             config.activityType = .golf
             config.locationType = .outdoor
             let session = try HKWorkoutSession(healthStore: health, configuration: config)
+            session.delegate = self
             session.startActivity(with: Date())
             self.session = session
             location.allowsBackgroundLocationUpdates = true
             location.startUpdatingLocation()
-            startBattery = battery
+            lastMark = nil
+            marks.insert("Start \(Date().formatted(date: .omitted, time: .shortened)) · \(battery)%", at: 0)
             running = true
         } catch {
             problem = error.localizedDescription
@@ -58,8 +71,9 @@ final class Spike: NSObject, ObservableObject, CLLocationManagerDelegate {
     // no workout builder, so test walks are never saved to Health
     func stop() {
         location.stopUpdatingLocation()
-        session?.end()
+        let ending = session
         session = nil
+        ending?.end()
         running = false
     }
 
@@ -71,10 +85,29 @@ final class Spike: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         let yards = { (metres: Double) in Int((metres * 1.09361).rounded()) }
         let moved = lastMark.map { "\(yards(fix.distance(from: $0))) yd" } ?? "first"
-        marks.insert("\(marks.count + 1). \(moved) ±\(yards(fix.horizontalAccuracy)) · \(battery)%", at: 0)
+        marks.insert("\(moved) ±\(yards(fix.horizontalAccuracy)) · \(battery)%", at: 0)
         lastMark = fix
         problem = nil
         WKInterfaceDevice.current().play(.success)
+    }
+
+    // another workout app, or watchOS, can end the session: say so, or it looks like the app just didn't stay up
+    private func sessionLost(_ lost: HKWorkoutSession, _ why: String) {
+        DispatchQueue.main.async {
+            guard lost === self.session else { return } // our own End
+            self.stop()
+            self.problem = why
+            self.marks.insert("\(why) \(Date().formatted(date: .omitted, time: .shortened))", at: 0)
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState, from fromState: HKWorkoutSessionState, date: Date) {
+        if toState == .ended || toState == .stopped { sessionLost(workoutSession, "Workout ended") }
+    }
+
+    func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
+        sessionLost(workoutSession, error.localizedDescription)
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -98,6 +131,8 @@ struct SpikeView: View {
                         .buttonStyle(.borderedProminent)
                     if let fix = spike.fix {
                         Text("GPS ±\(Int((fix.horizontalAccuracy * 1.09361).rounded())) yd")
+                        // counts up if updates stop
+                        Text(fix.timestamp, style: .relative).font(.footnote)
                     } else {
                         Text("Waiting for GPS")
                     }
@@ -106,7 +141,7 @@ struct SpikeView: View {
                 }
                 if let problem = spike.problem { Text(problem).foregroundStyle(.orange) }
                 ForEach(spike.marks, id: \.self) { Text($0) }
-                if let start = spike.startBattery { Text("Battery \(start)% → \(spike.battery)%") }
+                Text("Battery now \(spike.battery)%")
                 Text("Open since \(spike.launched.formatted(date: .omitted, time: .shortened))")
                     .font(.footnote)
                 if spike.running { Button("End", role: .destructive) { spike.stop() } }

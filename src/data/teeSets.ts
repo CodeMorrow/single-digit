@@ -68,6 +68,13 @@ export async function saveTeeSet(db: Db, courseRefId: string, entry: TeeSetEntry
   return teeId;
 }
 
+/** Marks the tee set deleted. Rounds already teed off keep their own copy. */
+export async function deleteTeeSet(db: Db, id: string): Promise<void> {
+  const t = now();
+  await db.runAsync("UPDATE tee_set SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL", t, t, id);
+  emitChange("tee_set");
+}
+
 /** The course's tee sets, longest first. */
 export async function teeSets(db: Db, courseRefId: string): Promise<TeeSet[]> {
   const rows = await db.getAllAsync<Omit<TeeSet, "pars" | "strokeIndexes"> & { pars: string; stroke_indexes: string }>(

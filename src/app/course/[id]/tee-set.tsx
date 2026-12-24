@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCourse, useTeeSets } from "@/data/hooks";
-import { saveTeeSet, type TeeSet } from "@/data/teeSets";
+import { deleteTeeSet, saveTeeSet, type TeeSet } from "@/data/teeSets";
 import { indexProblem, teeEntry, type TeeForm, teeForm } from "@/golf/teeForm";
 import { color, font, radius, size, teeColours } from "@/theme";
 import { useAnnounce } from "@/useAnnounce";
@@ -16,6 +16,7 @@ export default function TeeSetScreen() {
   const { id, tee } = useLocalSearchParams<{ id: string; tee?: string }>();
   const course = useCourse(id);
   const tees = useTeeSets(id);
+  const [deleting, setDeleting] = useState(false);
   const error = course.error ?? tees.error;
   useAnnounce(error && "This tee set couldn't be read. Nothing was deleted.");
   if (error) {
@@ -28,12 +29,12 @@ export default function TeeSetScreen() {
   }
   if (course.data === undefined || !tees.data) return null;
   const saved = tees.data.find((t) => t.id === tee);
-  if (course.data === null || (tee && !saved)) return <Text style={[styles.note, styles.body]}>This isn&apos;t on the phone any more.</Text>;
-  return <Form courseId={id} holes={course.data.features.holes} tees={tees.data} tee={saved} />;
+  if (course.data === null || (tee && !saved && !deleting)) return <Text style={[styles.note, styles.body]}>This isn&apos;t on the phone any more.</Text>;
+  return <Form courseId={id} holes={course.data.features.holes} tees={tees.data} tee={saved} onDeleting={setDeleting} />;
 }
 
 // The fields start from what's saved or prefilled and are the source of truth while the screen is open.
-function Form({ courseId, holes, tees, tee }: { courseId: string; holes: Hole[]; tees: TeeSet[]; tee?: TeeSet }) {
+function Form({ courseId, holes, tees, tee, onDeleting }: { courseId: string; holes: Hole[]; tees: TeeSet[]; tee?: TeeSet; onDeleting: (on: boolean) => void }) {
   const db = useSQLiteContext();
   const [initial] = useState(() => teeForm(holes, tees, tee));
   const [form, setForm] = useState(initial);
@@ -84,6 +85,30 @@ function Form({ courseId, holes, tees, tee }: { courseId: string; holes: Hole[];
       setProblem(`That couldn't be saved. ${(e as Error).message}`);
     }
   };
+
+  const remove = ({ id, name, yards }: TeeSet) =>
+    ActionSheetIOS.showActionSheetWithOptions(
+      {
+        title: `Delete the ${name} tees (${yards.toLocaleString("en-US")} yd)?`,
+        message: "This removes the tee set from this course. Rounds you've already teed off don't change. This can't be undone.",
+        options: ["Delete tee set", "Keep it"],
+        cancelButtonIndex: 1,
+      },
+      async (i) => {
+        if (i !== 0) return;
+        setState("saving");
+        // before the delete, so the screen doesn't flash "isn't on the phone" on the way out
+        onDeleting(true);
+        try {
+          await deleteTeeSet(db, id);
+          setState("leaving");
+        } catch (e) {
+          onDeleting(false);
+          setState("editing");
+          setProblem(`That couldn't be deleted. ${(e as Error).message}`);
+        }
+      },
+    );
 
   const nines = Array.from({ length: Math.ceil(holes.length / 9) }, (_, n) => {
     const first = numbers[n * 9];
@@ -166,6 +191,11 @@ function Form({ courseId, holes, tees, tee }: { courseId: string; holes: Hole[];
         ) : (
           <Text style={styles.note}>This course has no mapped holes, so there&apos;s no par or index to type.</Text>
         )}
+        {tee ? (
+          <Pressable onPress={() => remove(tee)} disabled={state !== "editing"} style={styles.textButton} accessibilityRole="button">
+            <Text style={styles.link}>Delete tee set</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
       <SafeAreaView edges={["bottom"]} style={styles.footer}>
         {problem ? <Text style={styles.warn}>{problem}</Text> : null}
@@ -236,6 +266,8 @@ const styles = StyleSheet.create({
   cellTitle: { ...font.semibold, fontSize: size.label, color: color.ink },
   slotLabel: { ...font.regular, fontSize: size.label, color: color.muted, textAlign: "center" },
   slot: { ...font.display, fontSize: size.heading, color: color.ink, minHeight: 44, padding: 0, textAlign: "center", borderBottomWidth: 1, borderColor: color.muted },
+  textButton: { minHeight: 44, justifyContent: "center" },
+  link: { ...font.semibold, fontSize: size.body, color: color.green },
   footer: { paddingHorizontal: 20, paddingTop: 12, gap: 8, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.paper },
   primary: { minHeight: 56, borderRadius: radius.card, alignItems: "center", justifyContent: "center", backgroundColor: color.ink },
   primaryText: { ...font.bold, fontSize: size.button, color: color.onInk },

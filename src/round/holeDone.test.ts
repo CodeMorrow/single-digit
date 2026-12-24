@@ -1,4 +1,4 @@
-import { afterSave, forgetAutoMove, noteAutoMove, openingHole } from "./holeDone";
+import { afterSave, forgetAutoMove, noteAutoMove, openingHole, savedFairway, saveStep } from "./holeDone";
 
 const none = () => false;
 
@@ -21,4 +21,17 @@ test("saving moves on from the current hole only, and the last hole finishes", (
   expect(afterSave(holes, 2, 1)).toBe(1);
   expect(afterSave(holes, 3, 3)).toBeUndefined();
   expect(afterSave(holes, 3, 1)).toBe(1);
+});
+
+test("save closes the sheet, ends the round, or moves it on first", () => {
+  expect(saveStep(false, 3, 4)).toEqual({ to: 4 });
+  expect(saveStep(false, 8, 8)).toBe("back"); // scored another hole: the round stays put
+  expect(saveStep(false, 18, undefined)).toBe("finish");
+  expect(saveStep(true, 1, undefined)).toBe("back"); // fixing a finished round never ends it again
+});
+
+test("a par 3 saves no fairway", () => {
+  expect(savedFairway(3, "left")).toBeNull();
+  expect(savedFairway(4, "left")).toBe("left");
+  expect(savedFairway(null, "hit")).toBe("hit");
 });

@@ -1,4 +1,6 @@
-// Hole done: which hole the sheet opens on, and where Save goes. Pure apart from the auto-change memory.
+// Hole done: which hole the sheet opens on, what Save writes, and where it goes. Pure apart from the auto-change memory.
+
+import type { Fairway } from "../golf/score";
 
 // The hole the app's last auto change left, per round.
 // shortcut: memory only, so after a restart the sheet opens on the current hole; store it on the round if that bites.
@@ -21,3 +23,13 @@ export function afterSave(holes: number[], saved: number, current: number): numb
   const i = holes.indexOf(saved);
   return i === holes.length - 1 ? undefined : holes[i + 1];
 }
+
+/** What Save does once the score is written: close the sheet, end the round, or move the round to hole `to` and close. */
+export function saveStep(fixing: boolean, current: number, next: number | undefined): "back" | "finish" | { to: number } {
+  if (fixing) return "back";
+  if (next === undefined) return "finish";
+  return next === current ? "back" : { to: next };
+}
+
+/** A par 3 has no fairway to hit, whatever was picked. */
+export const savedFairway = (par: number | null, fairway: Fairway | null) => (par === 3 ? null : fairway);

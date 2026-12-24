@@ -9,7 +9,7 @@ import { type RoundHole, saveScore } from "@/data/scores";
 import { roundStrokes } from "@/golf/roundStrokes";
 import { type Fairway, scoreName } from "@/golf/score";
 import { fixLog } from "@/round/fixLog";
-import { afterSave, openingHole } from "@/round/holeDone";
+import { afterSave, openingHole, savedFairway, saveStep } from "@/round/holeDone";
 import { holeMarks, shotLines } from "@/round/mark";
 import { useHole } from "@/round/useHole";
 import { Chevron } from "@/Icons";
@@ -117,16 +117,16 @@ function Form({
   const save = async () => {
     setBusy(true);
     try {
-      await saveScore(db, roundId, hole, { score, putts, penalties, fairway: par === 3 ? null : fairway });
-      if (fixHoles) return router.back();
-      if (next === undefined) {
+      await saveScore(db, roundId, hole, { score, putts, penalties, fairway: savedFairway(par, fairway) });
+      const step = saveStep(!!fixHoles, current, next);
+      if (step === "finish") {
         await endRound(db, roundId);
         return showScorecard(roundId);
       }
-      if (next !== current) {
+      if (step !== "back") {
         // the field-test record; a failed line mustn't block the score
-        fixLog(roundId)({ kind: "hole", from: current, to: next, by: "hand", t: Date.now() }).catch(() => {});
-        await setHole(db, roundId, next);
+        fixLog(roundId)({ kind: "hole", from: current, to: step.to, by: "hand", t: Date.now() }).catch(() => {});
+        await setHole(db, roundId, step.to);
       }
       router.back();
     } catch (e) {

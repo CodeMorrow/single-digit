@@ -748,6 +748,26 @@ test("past rounds lists finished rounds only, newest first, with the scorecard's
   expect(list[1]).toMatchObject({ course_name: miracleHill.name, started_at: '2026-01-01T00:00:00.000Z', total: { score: 15, holes: 3, toPar: 1, parHoles: 1 } });
 });
 
+test("past rounds are read in two queries, each with its own scores", async () => {
+  const { db, raw, courseId } = await setup();
+  const played: string[] = [];
+  for (const score of [3, 4, 5]) {
+    const id = await teeOff(db, courseId, [4]);
+    await saveScore(db, id, 1, { score });
+    await endRound(db, id);
+    raw.prepare("UPDATE round SET started_at = ? WHERE id = ?").run(`2026-01-0${score}`, id);
+    played.push(id);
+  }
+  // a soft-deleted score on a kept round stays out of the total
+  await saveScore(db, played[0], 2, { score: 9 });
+  raw.prepare("UPDATE hole_score SET deleted_at = '2026-01-02' WHERE round_id = ? AND hole_index = 2").run(played[0]);
+  const all = jest.spyOn(db, "getAllAsync");
+  const first = jest.spyOn(db, "getFirstAsync");
+  const list = await pastRounds(db);
+  expect(all.mock.calls.length + first.mock.calls.length).toBe(2);
+  expect(list.map((r) => [r.id, r.total.score])).toEqual([[played[2], 5], [played[1], 4], [played[0], 3]]);
+});
+
 const blue: TeeSetEntry = {
   name: " Blue ",
   colour: "blue",

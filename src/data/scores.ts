@@ -43,6 +43,22 @@ export async function saveScore(db: Db, roundId: string, hole: number, entry: Sc
 
 export type RoundHole = HoleScore & { penalties: number | null };
 
+type ScoreRow = Omit<RoundHole, "par" | "score"> & { hole_index: number; score: number };
+
+const SCORE_COLUMNS = "hole_index, score, putts, penalties, fairway";
+
+// A round's card from its tee-off pars and saved rows.
+function card(parsJson: string | null, rows: ScoreRow[]): RoundHole[] {
+  const pars: (number | null)[] = JSON.parse(parsJson ?? "[]");
+  const saved = new Map(rows.map(({ hole_index, ...r }) => [hole_index, r]));
+  // a saved hole past the snapshot still shows rather than silently dropping out of the total
+  const count = Math.max(pars.length, ...saved.keys());
+  return Array.from({ length: count }, (_, i) => ({
+    par: pars[i] ?? null,
+    ...(saved.get(i + 1) ?? { score: null, putts: null, penalties: null, fairway: null }),
+  }));
+}
+
 /**
  * One entry per course hole, in play order, with `score: null` where nothing is saved, so out and in don't shift.
  * Par comes from the tee-off snapshot. Empty for a deleted or unknown round.
@@ -53,18 +69,11 @@ export async function roundHoles(db: Db, roundId: string): Promise<RoundHole[]> 
     roundId,
   );
   if (!round) return [];
-  const pars: (number | null)[] = JSON.parse(round.pars ?? "[]");
-  const rows = await db.getAllAsync<Omit<RoundHole, "par" | "score"> & { hole_index: number; score: number }>(
-    "SELECT hole_index, score, putts, penalties, fairway FROM hole_score WHERE round_id = ? AND deleted_at IS NULL",
+  const rows = await db.getAllAsync<ScoreRow>(
+    `SELECT ${SCORE_COLUMNS} FROM hole_score WHERE round_id = ? AND deleted_at IS NULL`,
     roundId,
   );
-  const saved = new Map(rows.map(({ hole_index, ...r }) => [hole_index, r]));
-  // a saved hole past the snapshot still shows rather than silently dropping out of the total
-  const count = Math.max(pars.length, ...saved.keys());
-  return Array.from({ length: count }, (_, i) => ({
-    par: pars[i] ?? null,
-    ...(saved.get(i + 1) ?? { score: null, putts: null, penalties: null, fairway: null }),
-  }));
+  return card(round.pars, rows);
 }
 
 export type PastRound = { id: string; course_name: string; started_at: string; total: Total; differential: number | null };
@@ -76,12 +85,19 @@ export async function pastRounds(db: Db): Promise<PastRound[]> {
      FROM round r JOIN course_ref c ON c.id = r.course_ref_id
      WHERE r.status = 'done' AND r.deleted_at IS NULL ORDER BY r.started_at DESC`,
   );
-  // shortcut: two queries per round; group them into one if the list gets slow
-  return Promise.all(
-    rounds.map(async (r) => {
-      const { id, course_name, started_at } = r;
-      const card = await roundHoles(db, id);
-      return { id, course_name, started_at, total: totals(card).total, differential: roundDifferential(r, card) };
-    }),
+  const rows = await db.getAllAsync<ScoreRow & { round_id: string }>(
+    `SELECT round_id, ${SCORE_COLUMNS} FROM hole_score WHERE deleted_at IS NULL
+     AND round_id IN (SELECT id FROM round WHERE status = 'done' AND deleted_at IS NULL)`,
   );
+  const byRound = new Map<string, ScoreRow[]>();
+  for (const { round_id, ...row } of rows) {
+    const list = byRound.get(round_id);
+    if (list) list.push(row);
+    else byRound.set(round_id, [row]);
+  }
+  return rounds.map((r) => {
+    const { id, course_name, started_at } = r;
+    const holes = card(r.pars, byRound.get(id) ?? []);
+    return { id, course_name, started_at, total: totals(holes).total, differential: roundDifferential(r, holes) };
+  });
 }

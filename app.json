@@ -45,7 +45,8 @@
           "locationFullAccuracyPermission": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -21,6 +21,8 @@ import { useAnnounce } from "@/useAnnounce";
 
 // the big numbers grow with Dynamic Type only this far
 const BIG_MAX_SCALE = 1.3;
+// past this the greeting breaks mid-word on a small phone
+const HEADER_MAX_SCALE = 1.5;
 
 // Home: the round to resume or start, the index, the last round and the saved courses.
 export default function Play() {
@@ -43,15 +45,15 @@ export default function Play() {
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.header}>
           <View style={styles.shrink}>
-            <Text style={styles.date}>{new Date(now).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</Text>
-            <Text style={styles.title} accessibilityRole="header">
+            <Text style={styles.date} maxFontSizeMultiplier={HEADER_MAX_SCALE}>{new Date(now).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" })}</Text>
+            <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={HEADER_MAX_SCALE}>
               {hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}
             </Text>
           </View>
           <Link href="/settings" asChild>
             <Pressable style={styles.pill} accessibilityRole="button" accessibilityLabel="Bag and settings">
               <Sliders color={color.green} />
-              <Text style={styles.name}>Bag</Text>
+              <Text style={styles.name} maxFontSizeMultiplier={HEADER_MAX_SCALE}>Bag</Text>
             </Pressable>
           </Link>
         </View>
@@ -60,7 +62,7 @@ export default function Play() {
           <ResumeCard round={playing} now={now} />
         ) : hero ? (
           <StartCard course={hero} last={lastHere} now={now} />
-        ) : (
+        ) : courses ? (
           <View style={[styles.card, styles.pad]}>
             <Text style={styles.muted}>No courses yet. Search for one and save it, and it works without signal.</Text>
             <Link href="/search" asChild>
@@ -69,7 +71,7 @@ export default function Play() {
               </Pressable>
             </Link>
           </View>
-        )}
+        ) : null}
 
         {playing ? <SoFar round={playing} /> : null}
         {rounds && (settings || settingsError) ? <IndexCard rounds={rounds} ghin={settings?.handicapIndex ?? null} /> : null}
@@ -233,7 +235,6 @@ function IndexCard({ rounds, ghin }: { rounds: PastRound[]; ghin: number | null 
           {index === null ? null : <Text style={styles.index} maxFontSizeMultiplier={BIG_MAX_SCALE}>{indexText(index)}</Text>}
         </View>
         {trend.length > 1 ? (
-          <View style={styles.right}>
           <View
             style={styles.bars}
             accessible
@@ -243,11 +244,10 @@ function IndexCard({ rounds, ghin }: { rounds: PastRound[]; ghin: number | null 
               <View key={i} style={[styles.bar, i === trend.length - 1 && styles.barNow, { height: heights[i] }]} />
             ))}
           </View>
-            {/* beside a GHIN index the bars would read as its history */}
-            {ghin === null ? null : <Text style={styles.detail}>app estimate, unofficial</Text>}
-          </View>
         ) : null}
       </View>
+      {/* on its own line so it can't squeeze the number; beside a GHIN index the bars would read as its history */}
+      {ghin !== null && trend.length > 1 ? <Text style={styles.detail}>Bars: app estimate, unofficial</Text> : null}
       <Text style={index === null ? styles.muted : styles.goal}>
         {index === null
           ? `Needs 3 full rounds with rating and slope · ${differentials.length} so far`

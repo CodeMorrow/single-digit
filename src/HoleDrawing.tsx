@@ -23,7 +23,8 @@ export function HolePicture({ hole }: { hole: HoleDrawing | null }) {
   const d = hole ?? GENERIC;
   const shapes = (rings: Pt[][], fill: string) => rings.map((ring, i) => <Polygon key={`${fill}${i}`} points={points(ring)} fill={fill} />);
   return (
-    <Svg width="100%" height={DRAW_H} viewBox={`0 0 ${DRAW_W} ${DRAW_H}`} preserveAspectRatio="xMidYMid slice" accessible={false}>
+    // the box keeps the drawing's shape, so no phone width crops the flag
+    <Svg width="100%" style={{ aspectRatio: DRAW_W / DRAW_H }} viewBox={`0 0 ${DRAW_W} ${DRAW_H}`} accessible={false}>
       <Rect width={DRAW_W} height={DRAW_H} fill={color.map} />
       {d.fairways.length === 0 && (
         <Polyline points={points(d.line)} fill="none" stroke={color.fairway} strokeWidth={36} strokeLinecap="round" strokeLinejoin="round" />

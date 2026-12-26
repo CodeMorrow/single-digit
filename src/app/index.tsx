@@ -7,10 +7,11 @@ import type { SavedCourse } from "@/data/courses";
 import { useCourse, usePastRounds, usePlayingRound, useRoundHoles, useSavedCourses, useSettings } from "@/data/hooks";
 import { endRound, type PlayingRound, roundIsOld } from "@/data/rounds";
 import type { PastRound } from "@/data/scores";
-import { holeDrawing } from "@/geo/holeDrawing";
+import { DRAW_H, DRAW_W, holeDrawing } from "@/geo/holeDrawing";
+import { barHeights, heroCourse, holesText, nineSoFar, singleDigitsText, toParOn } from "@/golf/home";
 import { indexText } from "@/golf/indexText";
 import { handicapSummary, indexTrend } from "@/golf/roundStrokes";
-import { averageScore, toParText, totals } from "@/golf/score";
+import { averageScore, totals } from "@/golf/score";
 import { HolePicture } from "@/HoleDrawing";
 import { Chevron, Sliders } from "@/Icons";
 import { ScoreMark } from "@/ScoreMark";
@@ -26,15 +27,14 @@ export default function Play() {
   const { data: courses, error } = useSavedCourses();
   const { data: playing, error: playingError } = usePlayingRound();
   const { data: rounds, error: roundsError } = usePastRounds();
-  const { data: settings } = useSettings();
+  const { data: settings, error: settingsError } = useSettings();
   useAnnounce(error && "Saved courses couldn't be read. Close the app and open it again.");
   useAnnounce(roundsError && "Past rounds couldn't be read. Nothing was deleted.");
   const now = useNow();
 
-  // wait for all three, so the top card doesn't swap under a thumb
-  const ready = courses && (rounds || roundsError) && (playing !== undefined || playingError);
-  const lastHere = rounds?.find((r) => courses?.some((c) => c.id === r.course_ref_id));
-  const hero = courses?.find((c) => c.id === lastHere?.course_ref_id) ?? courses?.[0];
+  // wait for these, so the top card doesn't swap under a thumb; a failed read counts, so Resume never hides behind one
+  const ready = (courses || error) && (rounds || roundsError) && (playing !== undefined || playingError);
+  const { course: hero, last: lastHere } = heroCourse(courses ?? [], rounds ?? []);
   const others = courses?.filter((c) => c.id !== (playing ? playing.course_ref_id : hero?.id)) ?? [];
   const hour = new Date(now).getHours();
 
@@ -72,7 +72,8 @@ export default function Play() {
         )}
 
         {playing ? <SoFar round={playing} /> : null}
-        {rounds ? <IndexCard rounds={rounds} ghin={settings?.handicapIndex ?? null} /> : null}
+        {rounds && (settings || settingsError) ? <IndexCard rounds={rounds} ghin={settings?.handicapIndex ?? null} /> : null}
+        {roundsError ? <Text style={styles.muted}>Past rounds couldn&apos;t be read. Nothing was deleted. Close the app and open it again.</Text> : null}
         {rounds && !playing ? <Stats rounds={rounds} /> : null}
 
         {error && (
@@ -112,6 +113,8 @@ function CourseHole({ courseId, holeNo }: { courseId: string; holeNo?: number })
   const { data: course } = useCourse(courseId);
   const holes = course?.features.holes ?? [];
   const hole = holeNo === undefined ? holes.find((h) => h.line.length > 1) : holes.find((h) => h.index === holeNo);
+  // blank while loading, so the stand-in drawing doesn't flash up before the real hole
+  if (course === undefined) return <View style={styles.picture} />;
   return <HolePicture hole={course && hole ? holeDrawing(hole, course.features) : null} />;
 }
 
@@ -122,7 +125,7 @@ function StartCard({ course, last, now }: { course: SavedCourse; last?: PastRoun
     const recent = now - at.getTime() < 6 * 86_400_000;
     const when = at.toLocaleDateString([], recent ? { weekday: "long" } : { month: "short", day: "numeric" });
     const { score, holes } = last.total;
-    played = `You played here ${recent ? "" : "on "}${when}${holes ? ` · shot ${score}${holes < 18 ? ` over ${holes} holes` : ""}` : ""}`;
+    played = `You played here ${recent ? "" : "on "}${when}${holes ? ` · shot ${score}${holes < 18 ? ` over ${holesText(holes)}` : ""}` : ""}`;
   }
   return (
     <View style={styles.card}>
@@ -145,7 +148,9 @@ function StartCard({ course, last, now }: { course: SavedCourse; last?: PastRoun
 function ResumeCard({ round, now }: { round: PlayingRound; now: number }) {
   const db = useSQLiteContext();
   const { data: holes } = useRoundHoles(round.id);
-  const { score, holes: played, toPar } = totals(holes ?? []).total;
+  const total = totals(holes ?? []).total;
+  const { score, holes: played } = total;
+  const shown = toParOn(total) ?? String(score);
   const old = roundIsOld(round, now);
   const resume = (
     <Link href={{ pathname: "/round/[id]", params: { id: round.id } }} asChild>
@@ -164,9 +169,9 @@ function ResumeCard({ round, now }: { round: PlayingRound; now: number }) {
             <Text style={[styles.course, styles.courseOnGreen]}>{round.course_name}</Text>
           </View>
           {played ? (
-            <View style={styles.right} accessible accessibilityLabel={`${toPar === null ? score : toParText(toPar)} through ${played} holes`}>
-              <Text style={styles.toPar} maxFontSizeMultiplier={BIG_MAX_SCALE}>{toPar === null ? score : toParText(toPar)}</Text>
-              <Text style={styles.onGreenSmall}>{played === 1 ? "1 hole" : `${played} holes`}</Text>
+            <View style={styles.right} accessible accessibilityLabel={`${shown}, ${holesText(played)} scored`}>
+              <Text style={styles.toPar} maxFontSizeMultiplier={BIG_MAX_SCALE}>{shown}</Text>
+              <Text style={styles.onGreenSmall}>{holesText(played)}</Text>
             </View>
           ) : null}
         </View>
@@ -194,14 +199,14 @@ function ResumeCard({ round, now }: { round: PlayingRound; now: number }) {
 // The nine you're on, with the scorecard's marks.
 function SoFar({ round }: { round: PlayingRound }) {
   const { data: holes } = useRoundHoles(round.id);
-  const first = Math.floor((round.current_hole - 1) / 9) * 9;
-  const nine = holes?.slice(first, first + 9) ?? [];
-  if (!nine.some((h) => h.score !== null)) return null;
+  const nine = nineSoFar(holes ?? [], round.current_hole);
+  if (!nine) return null;
+  const { first } = nine;
   return (
-    <View style={[styles.card, styles.pad]}>
+    <View style={[styles.card, styles.pad, styles.stripCard]}>
       <Text style={styles.label}>So far</Text>
       <View style={styles.strip}>
-        {nine.map((h, i) => (
+        {nine.holes.map((h, i) => (
           <View key={i} style={styles.cell} accessible accessibilityLabel={`Hole ${first + i + 1}, ${h.score ?? "no score"}${h.par === null ? "" : `, par ${h.par}`}`}>
             <Text style={styles.detail} maxFontSizeMultiplier={BIG_MAX_SCALE}>{first + i + 1}</Text>
             <View style={styles.markSlot}>
@@ -219,8 +224,7 @@ function IndexCard({ rounds, ghin }: { rounds: PastRound[]; ghin: number | null 
   const differentials = rounds.flatMap((r) => (r.differential === null ? [] : [r.differential]));
   const index = ghin ?? handicapSummary(rounds).estimate;
   const trend = indexTrend(differentials);
-  const low = Math.min(...trend);
-  const spread = Math.max(...trend) - low || 1;
+  const heights = barHeights(trend);
   return (
     <View style={[styles.card, styles.pad]}>
       <View style={styles.split}>
@@ -229,23 +233,25 @@ function IndexCard({ rounds, ghin }: { rounds: PastRound[]; ghin: number | null 
           {index === null ? null : <Text style={styles.index} maxFontSizeMultiplier={BIG_MAX_SCALE}>{indexText(index)}</Text>}
         </View>
         {trend.length > 1 ? (
+          <View style={styles.right}>
           <View
             style={styles.bars}
             accessible
             accessibilityLabel={`App estimate over your last ${trend.length} rounds, from ${indexText(trend[0])} to ${indexText(trend[trend.length - 1])}`}
           >
             {trend.map((v, i) => (
-              <View key={i} style={[styles.bar, i === trend.length - 1 && styles.barNow, { height: 24 + ((v - low) / spread) * 30 }]} />
+              <View key={i} style={[styles.bar, i === trend.length - 1 && styles.barNow, { height: heights[i] }]} />
             ))}
+          </View>
+            {/* beside a GHIN index the bars would read as its history */}
+            {ghin === null ? null : <Text style={styles.detail}>app estimate, unofficial</Text>}
           </View>
         ) : null}
       </View>
       <Text style={index === null ? styles.muted : styles.goal}>
         {index === null
           ? `Needs 3 full rounds with rating and slope · ${differentials.length} so far`
-          : index < 10
-            ? "You're in single digits"
-            : `${(index - 9.9).toFixed(1)} to single digits`}
+          : singleDigitsText(index)}
       </Text>
     </View>
   );
@@ -255,7 +261,8 @@ function Stats({ rounds }: { rounds: PastRound[] }) {
   const last = rounds.find((r) => r.total.holes > 0)?.total;
   if (!last) return null;
   const average = averageScore(rounds.map((r) => r.total));
-  const lastLabel = last.holes < 18 ? `last round, ${last.holes} holes` : last.toPar === null ? "last round" : `last round, ${toParText(last.toPar)}`;
+  const toPar = toParOn(last);
+  const lastLabel = last.holes < 18 ? `last round, ${holesText(last.holes)}` : toPar === null ? "last round" : `last round, ${toPar}`;
   return (
     <View style={styles.stats}>
       <Stat value={String(last.score)} label={lastLabel} />
@@ -267,7 +274,7 @@ function Stats({ rounds }: { rounds: PastRound[] }) {
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <View style={[styles.card, styles.stat]} accessible accessibilityLabel={`${value}, ${label}`}>
-      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statValue} maxFontSizeMultiplier={BIG_MAX_SCALE}>{value}</Text>
       <Text style={styles.label}>{label}</Text>
     </View>
   );
@@ -296,6 +303,8 @@ const styles = StyleSheet.create({
   resume: { backgroundColor: color.green, borderColor: color.green },
   pad: { padding: 16, gap: 10 },
   split: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: 8 },
+  stripCard: { paddingHorizontal: 10 },
+  picture: { width: "100%", aspectRatio: DRAW_W / DRAW_H, backgroundColor: color.map },
   strip: { flexDirection: "row", alignItems: "flex-start" },
   shrink: { flexShrink: 1 },
   right: { alignItems: "flex-end" },

@@ -6,8 +6,9 @@ import { useRound, useRoundHoles } from "@/data/hooks";
 import { deleteRound } from "@/data/rounds";
 import type { RoundHole } from "@/data/scores";
 import { holePoints, holeStrokesText, netTotals, roundStrokes, roundStrokesText, strokeDots } from "@/golf/roundStrokes";
-import { fairways, greens, parOf, putting, scoreMark, scoreName, toParText, totals } from "@/golf/score";
+import { fairways, greens, parOf, putting, scoreName, toParText, totals } from "@/golf/score";
 import { Chevron } from "@/Icons";
+import { ScoreMark } from "@/ScoreMark";
 import { color, font, radius, size } from "@/theme";
 
 // tables grow with Dynamic Type only this far, so four columns still fit
@@ -153,7 +154,7 @@ function Nine({ title, foot, holes, first, strokes }: { title: string; foot: str
                   first + i
                 ),
                 h.par ?? "–",
-                h.score === null ? "" : <Score score={h.score} par={h.par} />,
+                h.score === null ? "" : <ScoreMark score={h.score} par={h.par} maxScale={CELL_MAX_SCALE} />,
                 h.putts ?? "",
                 ...(strokes ? [points ?? ""] : []),
               ]}
@@ -199,26 +200,6 @@ function Row({ cells, label, style }: { cells: React.ReactNode[]; label?: string
   );
 }
 
-// Green circles under par, orange squares over; the shape carries the meaning (design rules › Scorecard marks).
-function Score({ score, par }: { score: number; par: number | null }) {
-  const mark = scoreMark(score, par);
-  const tint = mark?.shape === "circle" ? color.green : color.flag;
-  let node = (
-    <Text
-      style={[styles.cellText, styles.mark, mark && { color: mark.filled ? color.onGreen : tint }]}
-      maxFontSizeMultiplier={CELL_MAX_SCALE}
-    >
-      {score}
-    </Text>
-  );
-  if (!mark) return node;
-  const corner = { borderRadius: mark.shape === "circle" ? 99 : 0 };
-  if (mark.filled) return <View style={[corner, { backgroundColor: tint }]}>{node}</View>;
-  // one ring per stroke under or over
-  for (let i = 0; i < mark.count; i++) node = <View style={[styles.ring, corner, { borderColor: tint }]}>{node}</View>;
-  return node;
-}
-
 function Message({ text }: { text: string }) {
   return (
     <SafeAreaView style={[styles.screen, styles.body]}>
@@ -253,8 +234,6 @@ const styles = StyleSheet.create({
   footText: { ...font.bold },
   dot: { color: color.green },
   right: { textAlign: "right" },
-  mark: { ...font.bold, minWidth: 24, lineHeight: 24, textAlign: "center" },
-  ring: { borderWidth: 1.5, padding: 1.5 },
   buttons: { flexDirection: "row", gap: 8 },
   secondary: { flex: 1, minHeight: 48, padding: 8, borderRadius: radius.card, borderWidth: 1, borderColor: color.green, backgroundColor: color.card, alignItems: "center", justifyContent: "center" },
 });

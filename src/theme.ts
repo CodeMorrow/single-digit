@@ -20,6 +20,13 @@ export const light = {
   // the satellite map's rings, labels and marks: same in both themes
   onMap: "#FFFFFF",
   mapLabel: "#15171A",
+  // the drawn hole on Play, over `map`: same in both themes
+  fairway: "#4E7A48",
+  turf: "#86B86B",
+  water: "#3F6E86",
+  sand: "#E4D3A0",
+  // chart bars that aren't highlighted (shapes only, never text)
+  chart: "#8A9A8F",
 };
 
 // Text values; solid green and flag fills keep the light values (design rules › Dark theme).
@@ -42,6 +49,11 @@ export const dark: typeof light = {
   onInk: "#15171A",
   onMap: "#FFFFFF",
   mapLabel: "#15171A",
+  fairway: "#4E7A48",
+  turf: "#86B86B",
+  water: "#3F6E86",
+  sand: "#E4D3A0",
+  chart: "#6E7D73",
 };
 
 // Tee colors as offered on the tee set screen; a tee's name is its color.
@@ -65,5 +77,5 @@ export const font = {
 };
 
 // Type scale and corner radii from the design rules.
-export const size = { caption: 11, label: 13, body: 15, button: 17, heading: 20, title: 28, yardage: 40, playsLike: 44, center: 68 };
+export const size = { caption: 11, label: 13, body: 15, button: 17, heading: 20, title: 28, yardage: 40, playsLike: 44, index: 56, center: 68 };
 export const radius = { small: 10, card: 14, hero: 16, pill: 22 };

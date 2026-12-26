@@ -1,4 +1,4 @@
-import { holePoints, holeStrokesText, netTotals, roundStrokes, roundStrokesText, strokeDots, handicapSummary, roundDifferential } from "./roundStrokes";
+import { holePoints, holeStrokesText, netTotals, roundStrokes, roundStrokesText, strokeDots, handicapSummary, roundDifferential, indexTrend } from "./roundStrokes";
 
 const pars = Array<number>(18).fill(4);
 const indexes = Array.from({ length: 18 }, (_, i) => 18 - i);
@@ -96,4 +96,10 @@ test("the summary skips rounds with no differential and marks the ones that coun
   expect(summary).toEqual({ estimate: -2, used: 3, counting: new Set(["c"]) });
   expect(handicapSummary(Array.from({ length: 25 }, (_, i) => ({ id: String(i), differential: 10 }))).used).toBe(20);
   expect(handicapSummary([])).toEqual({ estimate: null, used: 0, counting: new Set() });
+});
+
+test("the index trend runs oldest to newest, ends on today's estimate and starts at the third round", () => {
+  expect(indexTrend([10, 12])).toEqual([]);
+  expect(indexTrend([8, 20, 20, 20])).toEqual([18, 7]);
+  expect(indexTrend(Array(12).fill(15))).toHaveLength(8);
 });

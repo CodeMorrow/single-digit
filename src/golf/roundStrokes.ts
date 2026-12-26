@@ -88,3 +88,10 @@ export const roundStrokesText = (handicap: number) =>
 
 /** Next to the hole number on the card: a dot per stroke received, a plus per stroke given back. */
 export const strokeDots = (n: number) => (n < 0 ? "+".repeat(-n) : "•".repeat(n));
+
+/** The app estimate as it stood after each of the last `n` differentials (given newest first), oldest first. */
+export function indexTrend(differentials: number[], n = 8): number[] {
+  return Array.from({ length: Math.min(n, differentials.length) }, (_, i) => estimateIndex(differentials.slice(i)))
+    .filter((v) => v !== null)
+    .reverse();
+}

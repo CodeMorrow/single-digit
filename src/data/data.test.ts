@@ -745,7 +745,7 @@ test("past rounds lists finished rounds only, newest first, with the scorecard's
 
   const list = await pastRounds(db);
   expect(list[0].total).toEqual({ score: 0, holes: 0, toPar: null, parHoles: 0 });
-  expect(list[1]).toMatchObject({ course_name: miracleHill.name, started_at: '2026-01-01T00:00:00.000Z', total: { score: 15, holes: 3, toPar: 1, parHoles: 1 } });
+  expect(list[1]).toMatchObject({ course_ref_id: courseId, course_name: miracleHill.name, started_at: '2026-01-01T00:00:00.000Z', total: { score: 15, holes: 3, toPar: 1, parHoles: 1 } });
 });
 
 test("past rounds are read in two queries, each with its own scores", async () => {

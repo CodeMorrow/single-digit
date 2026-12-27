@@ -76,12 +76,12 @@ export async function roundHoles(db: Db, roundId: string): Promise<RoundHole[]> 
   return card(round.pars, rows);
 }
 
-export type PastRound = { id: string; course_name: string; started_at: string; total: Total; differential: number | null };
+export type PastRound = { id: string; course_ref_id: string; course_name: string; started_at: string; total: Total; differential: number | null };
 
 /** Finished rounds, newest first, totalled the same way as the scorecard. */
 export async function pastRounds(db: Db): Promise<PastRound[]> {
-  const rounds = await db.getAllAsync<Pick<PastRound, "id" | "course_name" | "started_at"> & Snapshot>(
-    `SELECT r.id, c.name AS course_name, r.started_at, r.rating, r.slope, r.pars, r.stroke_indexes, r.handicap_index
+  const rounds = await db.getAllAsync<Pick<PastRound, "id" | "course_ref_id" | "course_name" | "started_at"> & Snapshot>(
+    `SELECT r.id, r.course_ref_id, c.name AS course_name, r.started_at, r.rating, r.slope, r.pars, r.stroke_indexes, r.handicap_index
      FROM round r JOIN course_ref c ON c.id = r.course_ref_id
      WHERE r.status = 'done' AND r.deleted_at IS NULL ORDER BY r.started_at DESC`,
   );
@@ -96,8 +96,8 @@ export async function pastRounds(db: Db): Promise<PastRound[]> {
     else byRound.set(round_id, [row]);
   }
   return rounds.map((r) => {
-    const { id, course_name, started_at } = r;
+    const { id, course_ref_id, course_name, started_at } = r;
     const holes = card(r.pars, byRound.get(id) ?? []);
-    return { id, course_name, started_at, total: totals(holes).total, differential: roundDifferential(r, holes) };
+    return { id, course_ref_id, course_name, started_at, total: totals(holes).total, differential: roundDifferential(r, holes) };
   });
 }

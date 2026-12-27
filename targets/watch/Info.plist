@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>WKBackgroundModes</key>
+  <array><string>workout-processing</string></array>
+  <key>UIBackgroundModes</key>
+  <array><string>location</string></array>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Single Digit uses your location to mark shots and give yardages.</string>
+  <key>NSHealthShareUsageDescription</key>
+  <string>Single Digit runs a golf workout so it stays on while you play.</string>
+  <key>NSHealthUpdateUsageDescription</key>
+  <string>Single Digit runs a golf workout so it stays on while you play.</string>
+</dict>
+</plist>
